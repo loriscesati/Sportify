@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "314780501932",
+    "project_id": "incredibapp",
+    "storage_bucket": "incredibapp.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:314780501932:android:1e620cffc90c4a50771c09",
+        "android_client_info": {
+          "package_name": "com.greg.sportify"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAjxN_suIzLVbCa6jlHLy96NkiuWMoe7r4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
