@@ -98,7 +98,7 @@ describe('placeBet — happy path', () => {
     expect(player!.lire).toBe(p1.lire - 100)
   })
 
-  it('scommessa a squadre 2v2: quote sempre disponibili, display name join', async () => {
+  it('D1: squadre multi-giocatore (2v2) vengono rifiutate — scommesse solo 1v1', async () => {
     await seedSport('Briscola')
     await seedBanco()
     const a = await createTestUser()
@@ -116,12 +116,27 @@ describe('placeBet — happy path', () => {
       },
       a,
     )
-    expect(res.ok, res.message).toBe(true)
-    const bet = await getDoc<BetDoc>(`bets/${res.result!.betId}`)
-    expect(bet!.team1).toEqual([a.uid, b.uid])
-    expect(bet!.team2DisplayName).toBe(`${c.nome} ${c.cognome} ${d.nome} ${d.cognome}`)
-    expect(res.result!.potentialWin).toBe(Math.floor(250 * res.result!.odds.team2))
-    expect(res.result!.lireBalance).toBe(a.lire - 250)
+    expect(res.ok).toBe(false)
+    expect(res.status).toBe('invalid-argument')
+    expect(res.message).toMatch(/un solo giocatore/i)
+    const bets = await adminDb.collection('bets').get()
+    expect(bets.empty).toBe(true)
+  })
+
+  it('D1: uid duplicati in una squadra → rifiuto con label del lato corretto', async () => {
+    await seedSport('Briscola')
+    await seedBanco()
+    const a = await createTestUser()
+    const b = await createTestUser()
+
+    const res = await placeBet(
+      { sport: 'briscola', team1: [a.uid], team2: [b.uid, b.uid], predictedWinner: 'Team2', betAmount: 10 },
+      a,
+    )
+    expect(res.ok).toBe(false)
+    expect(res.status).toBe('invalid-argument')
+    expect(res.message).toMatch(/Squadra 2/)
+    expect(res.message).toMatch(/un solo giocatore/i)
   })
 
   it('lo sport è-case-insensitive: "Calcio" e "  BRISCOLA  " matchano i doc sports', async () => {
@@ -182,7 +197,7 @@ describe('placeBet — validazione input', () => {
     expect(res.status).toBe('unauthenticated')
   })
 
-  it('rifiuta team vuoti, duplicati, sovrapposti o troppo grandi', async () => {
+  it('rifiuta team vuoti, non-array, uid non validi o sovrapposti (D1: 1 uid per squadra)', async () => {
     await seedSport('Calcio')
     await seedBanco()
     const p1 = await createTestUser()
@@ -190,11 +205,13 @@ describe('placeBet — validazione input', () => {
     const base = { sport: 'calcio', predictedWinner: 'Team1' as const, betAmount: 10 }
 
     const cases: [unknown, unknown, RegExp][] = [
-      [[], [p2.uid], /Squadra 1/],
-      [[p1.uid], [], /Squadra 2/],
-      [[p1.uid, p1.uid], [p2.uid], /duplicati/],
-      [[p1.uid, p2.uid], [p2.uid], /entrambe le squadre/],
-      [[p1.uid, p2.uid, p1.uid, p2.uid, p1.uid, p2.uid], [p1.uid], /al massimo 5/],
+      [[], [p2.uid], /Squadra 1/], // squadra vuota
+      [[p1.uid], [], /Squadra 2/], // squadra vuota
+      [p1.uid, [p2.uid], /Squadra 1/], // team non è un array
+      [[''], [p2.uid], /uid non valido/], // uid stringa vuota
+      [[123], [p2.uid], /uid non valido/], // uid non stringa
+      [[p1.uid], [p1.uid], /entrambe le squadre/], // stesso giocatore in entrambe
+      [[p1.uid, p2.uid], [p2.uid], /un solo giocatore/], // più di 1 uid (D1)
     ]
     for (const [team1, team2, msg] of cases) {
       const res = await placeBet({ ...base, team1, team2 }, p1)

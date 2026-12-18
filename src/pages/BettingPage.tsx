@@ -4,14 +4,16 @@ import { useAuth } from '../context/authContext'
 import { fetchAllPlayers, shortName } from '../lib/players'
 import { fetchSports } from '../lib/sports'
 import { loadOddsContext, placeBet } from '../lib/bets'
+import { callableErrorMessage } from '../lib/errors'
 import type { OddsResult } from '../lib/odds'
 import type { Player, Sport } from '../lib/types'
 
-const MAX_TEAM_SIZE = 5
-
 type TeamSide = 'team1' | 'team2'
 
-/** Pagina "Scommesse": sport → due squadre → vincitore previsto → lire. */
+/**
+ * Pagina "Scommesse": sport → i due sfidanti → vincitore previsto → lire.
+ * Ogni squadra è UN singolo giocatore (decisione D1: scommesse solo 1v1).
+ */
 export default function BettingPage() {
   const { user, player, refreshPlayer } = useAuth()
   const [sports, setSports] = useState<Sport[]>([])
@@ -20,8 +22,8 @@ export default function BettingPage() {
 
   const [sportId, setSportId] = useState('')
   const [side, setSide] = useState<TeamSide>('team1')
-  const [team1, setTeam1] = useState<string[]>([])
-  const [team2, setTeam2] = useState<string[]>([])
+  const [team1, setTeam1] = useState('') // uid singolo (D1)
+  const [team2, setTeam2] = useState('') // uid singolo (D1)
   const [predictedWinner, setPredictedWinner] = useState<'Team1' | 'Team2' | ''>('')
   const [amount, setAmount] = useState('')
 
@@ -53,24 +55,24 @@ export default function BettingPage() {
       )
   }, [])
 
-  // Reset quando cambiano sport o composizione squadre.
+  // Reset quando cambia lo sport.
   useEffect(() => {
-    setTeam1([])
-    setTeam2([])
+    setTeam1('')
+    setTeam2('')
     setPredictedWinner('')
     setAmount('')
     setOdds(null)
     setError('')
   }, [sportId])
 
-  // Se una squadra resta vuota, azzera la predizione del vincitore.
+  // Se uno sfidante resta vuoto, azzera la predizione del vincitore.
   useEffect(() => {
-    if (team1.length === 0 || team2.length === 0) setPredictedWinner('')
+    if (!team1 || !team2 || team1 === team2) setPredictedWinner('')
   }, [team1, team2])
 
-  // Anteprima quote: appena squadra e amount cambiano (debounce semplice).
+  // Anteprima quote: appena i due sfidanti sono scelti.
   useEffect(() => {
-    if (!sport || team1.length === 0 || team2.length === 0) {
+    if (!sport || !team1 || !team2 || team1 === team2) {
       setOdds(null)
       return
     }
@@ -79,9 +81,13 @@ export default function BettingPage() {
     loadOddsContext(sport)
       .then(({ preview }) => {
         if (cancelled) return
-        const t1 = team1.map((id) => players.find((p) => p.id === id)).filter(Boolean) as Player[]
-        const t2 = team2.map((id) => players.find((p) => p.id === id)).filter(Boolean) as Player[]
-        setOdds(preview(t1, t2))
+        const t1 = players.find((p) => p.id === team1)
+        const t2 = players.find((p) => p.id === team2)
+        if (!t1 || !t2) {
+          setOdds(null)
+          return
+        }
+        setOdds(preview([t1], [t2]))
       })
       .catch(() => {
         if (!cancelled) setOdds(null)
@@ -94,17 +100,15 @@ export default function BettingPage() {
     }
   }, [sport, team1, team2, players])
 
-  function togglePlayer(id: string) {
-    const other = side === 'team1' ? team2 : team1
-    if (other.includes(id)) return // già nell'altra squadra
+  // Assegna un giocatore al lato corrente (toggle: ri-cliccando lo rimuove).
+  // Un giocatore non può stare in entrambe le squadre.
+  function selectPlayer(id: string) {
     if (side === 'team1') {
-      setTeam1((prev) =>
-        prev.includes(id) ? prev.filter((x) => x !== id) : prev.length < MAX_TEAM_SIZE ? [...prev, id] : prev,
-      )
+      if (team2 === id) return
+      setTeam1((prev) => (prev === id ? '' : id))
     } else {
-      setTeam2((prev) =>
-        prev.includes(id) ? prev.filter((x) => x !== id) : prev.length < MAX_TEAM_SIZE ? [...prev, id] : prev,
-      )
+      if (team1 === id) return
+      setTeam2((prev) => (prev === id ? '' : id))
     }
   }
 
@@ -120,8 +124,9 @@ export default function BettingPage() {
   const canSubmit =
     !!user &&
     !!sport &&
-    team1.length >= 1 &&
-    team2.length >= 1 &&
+    team1 !== '' &&
+    team2 !== '' &&
+    team1 !== team2 &&
     predictedWinner !== '' &&
     validAmount &&
     amountNum <= balance &&
@@ -135,8 +140,8 @@ export default function BettingPage() {
     try {
       const res = await placeBet({
         sport,
-        team1,
-        team2,
+        team1: [team1],
+        team2: [team2],
         predictedWinner: predictedWinner as 'Team1' | 'Team2',
         betAmount: amountNum,
       })
@@ -147,7 +152,7 @@ export default function BettingPage() {
       })
       await refreshPlayer()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore nel piazzare la scommessa')
+      setError(callableErrorMessage(err))
     } finally {
       setSaving(false)
     }
@@ -167,8 +172,8 @@ export default function BettingPage() {
             className="btn"
             onClick={() => {
               setPlaced(null)
-              setTeam1([])
-              setTeam2([])
+              setTeam1('')
+              setTeam2('')
               setPredictedWinner('')
               setAmount('')
               setOdds(null)
@@ -196,7 +201,9 @@ export default function BettingPage() {
         Saldo: <strong>{balance.toLocaleString('it-IT')} lire</strong> ·{' '}
         <Link to="/mie-scommesse">le mie scommesse</Link>
       </p>
-      <p className="muted small left">Si scommette solo sugli sport 1 contro 1.</p>
+      <p className="muted small left">
+        Si scommette solo su sfide 1 contro 1: un giocatore per squadra.
+      </p>
       {loadError && <p className="error">{loadError}</p>}
       {error && <p className="error">{error}</p>}
 
@@ -220,7 +227,7 @@ export default function BettingPage() {
         {sport && (
           <>
             <fieldset className="fieldset">
-              <legend>Squadra da aggiungere</legend>
+              <legend>Sfidante da aggiungere</legend>
               <div className="btn-row">
                 <button
                   type="button"
@@ -237,16 +244,19 @@ export default function BettingPage() {
                   Squadra 2
                 </button>
               </div>
+              <p className="muted small left">
+                Seleziona il lato, poi tocca il giocatore (ri-toccandolo lo rimuovi).
+              </p>
               <div className="chips">
                 {players.map((p) => {
-                  const on1 = team1.includes(p.id)
-                  const on2 = team2.includes(p.id)
+                  const on1 = team1 === p.id
+                  const on2 = team2 === p.id
                   return (
                     <button
                       type="button"
                       key={p.id}
                       className={`chip${on1 || on2 ? ' on' : ''}`}
-                      onClick={() => togglePlayer(p.id)}
+                      onClick={() => selectPlayer(p.id)}
                     >
                       {p.nome} {p.cognome}
                       {on1 && ' ·S1'}
@@ -257,17 +267,17 @@ export default function BettingPage() {
               </div>
             </fieldset>
 
-            {(team1.length > 0 || team2.length > 0) && (
+            {(team1 !== '' || team2 !== '') && (
               <div className="score-list">
                 <p className="muted small left">
-                  Squadra 1: {team1.length ? team1.map(nameOf).join(', ') : '—'}
+                  Squadra 1: {team1 !== '' ? nameOf(team1) : '—'}
                   <br />
-                  Squadra 2: {team2.length ? team2.map(nameOf).join(', ') : '—'}
+                  Squadra 2: {team2 !== '' ? nameOf(team2) : '—'}
                 </p>
               </div>
             )}
 
-            {team1.length > 0 && team2.length > 0 && (
+            {team1 !== '' && team2 !== '' && (
               <fieldset className="fieldset">
                 <legend>Chi vinci?</legend>
                 <div className="score-list">

@@ -1,11 +1,28 @@
 /**
  * Registrazione partite su Firestore.
  *
- * `recordMatch` esegue TUTTO in una transazione:
- *  1. legge i documenti dei partecipanti (ELO attuali per lo sport)
- *  2. calcola i delta ELO (pure: `computeEloChanges`)
- *  3. scrive il documento `matches/{id}` e aggiorna i `players`
- *     (punteggio di sport, storico ELO, contatori, ELO generale)
+ * `recordMatch` eseguisce la registrazione in DUE transazioni distinte:
+ *
+ *  FASE 1 — legge i documenti dei partecipanti (ELO attuali per lo sport),
+ *           calcola i delta ELO (pure: `computeEloChanges`) e committa il
+ *           documento `matches/{id}`.
+ *  FASE 2 — ri-legge i partecipanti e aggiorna `players` (punteggio di
+ *           sport, storico ELO, contatori, ELO generale) riferendosi alla
+ *           partita appena committata tramite `last_match_id`.
+ *
+ * Perché due fasi e non una sola transazione? Le regole Firestore valutano
+ * `get()`/`exists()` sullo STATO COMMITATO del database: un documento scritto
+ * con `tx.set` dentro una transazione NON è visibile alle regole fino al
+ * commit. La regola di `players` che valida l'update ELO (`isMatchResultUpdate`)
+ * fa `exists(matches/{last_match_id})`; se la partita fosse scritta nella
+ * stessa transazione degli update dei giocatori, la regola la vederebbe come
+ * inesistente e rifiuterebbe ogni registrazione. Committare la partita in una
+ * prima fase la rende visibile alla seconda.
+ *
+ * Rischio residuo accettato: se la Fase 2 fallisse in modo permanente (non
+ * contendimento — i retry sono automatici) resterebbe una partita committata
+ * senza update ELO. Non è recuperabile dal client (le regole vietano la
+ * cancellazione delle partite); in pratica richiede un bug nelle regole.
  *
  * Schema del documento partita compatibile con la vecchia app:
  * - comune: `sport` (nome minuscolo), `players[]`, `eloChanges{}`,
@@ -93,8 +110,8 @@ function finalScoreString(
 }
 
 /**
- * Registra una partita e aggiorna gli ELO in modo atomico.
- * In caso di contendimento Firestore ritenta la transazione da solo.
+ * Registra una partita e aggiorna gli ELO.
+ * In caso di contendimento Firestore le transazioni vengono ritentate da sole.
  */
 export async function recordMatch(
   input: RecordMatchInput,
@@ -105,7 +122,8 @@ export async function recordMatch(
   const oneVsOne = sport.eloType === 'oneVsOne'
   const matchRef = doc(collection(db, 'matches'))
 
-  return runTransaction(db, async (tx) => {
+  // ---- FASE 1: letture + calcolo delta + commit della partita ----
+  const { deltas, winnerIds } = await runTransaction(db, async (tx) => {
     // 1. Letture: tutti i partecipanti (obbligatori e esistenti).
     const playerRefs = playerIds.map((id) => doc(db, 'players', id))
     const snaps = await Promise.all(playerRefs.map((r) => tx.get(r)))
@@ -132,7 +150,6 @@ export async function recordMatch(
     const losers = players.filter((p) => !winnerIds.includes(p.id)).map((p) => p.id)
     const wins = new Set(winnerIds)
 
-    const today = new Date().toISOString().slice(0, 10)
     const matchData: Record<string, unknown> = {
       sport: key,
       type: oneVsOne ? 'oneVsOne' : 'ffa',
@@ -166,9 +183,25 @@ export async function recordMatch(
     }
     tx.set(matchRef, matchData)
 
-    // 4. Aggiornamento giocatori: ELO di sport + statistiche + ELO generale.
-    for (const p of players) {
+    return { deltas, winnerIds }
+  })
+
+  // ---- FASE 2: update dei giocatori ----
+  // La partita è già committata, quindi le regole possono verificare il
+  // puntatore `last_match_id`. Si ri-legge ogni giocatore dentro la transazione
+  // e si applica il delta allo stato più recente (niente lost update).
+  const today = new Date().toISOString().slice(0, 10)
+  const wins = new Set(winnerIds)
+  await runTransaction(db, async (tx) => {
+    const playerRefs = playerIds.map((id) => doc(db, 'players', id))
+    const snaps = await Promise.all(playerRefs.map((r) => tx.get(r)))
+
+    for (let i = 0; i < playerIds.length; i++) {
+      const snap = snaps[i]
+      if (!snap.exists()) throw new Error('Giocatore non trovato nel database')
+      const p = { ...(snap.data() as Omit<Player, 'id'>), id: playerIds[i] } as Player
       const delta = deltas[p.id]
+
       const details = {
         ...((p.sport_details as Record<string, SportStats> | undefined)?.[key] ?? {}),
       }
@@ -195,15 +228,19 @@ export async function recordMatch(
           ? Math.round(ratings.reduce((a, b) => a + b, 0) / ratings.length)
           : (p.general_elo ?? 500)
 
+      // `last_match_id`: puntatore obbligatorio per le regole Firestore —
+      // l'update ELO è valido solo se riferisce una partita di cui il
+      // creator (chi registra) è autore e il giocatore è partecipante.
       tx.update(doc(db, 'players', p.id), {
         sport_details: sportDetails,
         general_elo: general,
         total_games_played: (p.total_games_played ?? 0) + 1,
+        last_match_id: matchRef.id,
       })
     }
-
-    return { matchId: matchRef.id, eloChanges: deltas }
   })
+
+  return { matchId: matchRef.id, eloChanges: deltas }
 }
 
 /** Vista di una partita per la UI (timestamp già convertito in Date). */

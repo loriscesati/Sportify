@@ -16,12 +16,18 @@ rules_version = '2';
 //    richiederanno Cloud Functions (Admin SDK, che bypassa queste regole)
 //    — richiede piano Blaze.
 //
-//  • Rischi residui (best effort senza Cloud Functions): un client
-//    autenticato malevolo può comunque alterare `general_elo`,
-//    `sport_details` e `total_games_played` altrui e creare partite,
-//    scommesse e sport a proprio nome. L'integrità monetaria è garantita
-//    solo dal congelamento delle `lire` e dalla futura liquidazione
-//    server-side.
+//  • Aggiornamento ELO/statistiche: ogni update sui campi di un giocatore
+//    DEVE riferirsi a una partita (puntatore `last_match_id`) in cui chi aggiorna è
+//    il `creator` della partita e il giocatore aggiornato è tra i
+//    partecipanti (`players[]`). Un update senza puntatore valido viene
+//    rifiutato.
+//
+//  • Rischi residui (ACCETTATI, vedi ROADMAP): un `creator` malevolo può
+//    inventare una partita con ELO plausibili per i partecipanti indicati
+//    (le partite e gli `eloChanges` restano comunque tracciabili e
+//    ispezionabili). Scommesse, lire e banco restano scrivibili SOLO da
+//    Cloud Functions (Admin SDK): l'integrità monetaria non dipende dalle
+//    regole client.
 // ============================================================================
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -39,6 +45,21 @@ service cloud.firestore {
     // scrivibili).
     function changedKeys() {
       return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // Un aggiornamento ELO/statistiche è valido solo se il puntatore
+    // `last_match_id` riferisce una partita in cui:
+    //  - chi aggiorna è il `creator` della partita (chi registra la
+    //    partita, non necessariamente un partecipante),
+    //  - il giocatore aggiornato (`uid`) è tra i `players[]` della partita.
+    function isMatchResultUpdate(matchId, uid) {
+      return isSignedIn()
+        && matchId is string
+        && matchId.size() > 0
+        && exists(/databases/$(database)/documents/matches/$(matchId))
+        && get(/databases/$(database)/documents/matches/$(matchId)).data.creator == request.auth.uid
+        && 'players' in get(/databases/$(database)/documents/matches/$(matchId)).data
+        && uid in get(/databases/$(database)/documents/matches/$(matchId)).data.players;
     }
 
     // Profili giocatori: lettura da tutti gli autenticati (classifiche).
@@ -66,15 +87,23 @@ service cloud.firestore {
 
       // Auto-aggiornamento: solo anagrafica.
       // Aggiornamento dei risultati (proprio o degli altri): solo campi
-      // ELO/statistiche, con tipizzazione. Vale anche per il proprio
+      // ELO/statistiche E solo con un puntatore `last_match_id` NOVO
+      // (deve comparire tra le chiavi modificate, così la stessa partita
+      // non può essere riapplicata all'infinito) che riferisce una partita
+      // di cui chi aggiorna è il creator e di cui il giocatore è
+      // partecipante (`isMatchResultUpdate`). Vale anche per il proprio
       // documento: chi registra una partita aggiorna l'ELO di tutti i
       // partecipanti, sé stesso incluso.
+      // `lire` e `mail` restano fuori da ogni branch: congelate.
       allow update: if (isSelf(uid)
           && changedKeys().hasOnly(['nome', 'cognome']))
         || (isSignedIn()
             && changedKeys().hasOnly([
-                 'general_elo', 'sport_details', 'total_games_played'
+                 'general_elo', 'sport_details', 'total_games_played',
+                 'last_match_id'
                ])
+            && changedKeys().hasAny(['last_match_id'])
+            && isMatchResultUpdate(request.resource.data.last_match_id, uid)
             && request.resource.data.general_elo is int
             && request.resource.data.total_games_played is int
             && request.resource.data.total_games_played >= 0

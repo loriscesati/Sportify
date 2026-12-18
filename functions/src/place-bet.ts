@@ -2,9 +2,11 @@
  * Callable `placeBet`: unica via per scommettere (le regole Firestore
  * bloccano ogni scrittura client su `bets` e su `players.lire`).
  *
- * 1. valida l'input (team non vuoti e disgiunti, importo intero, sport
- *    1v1 esistente — gli sport free-for-all non sono scommettibili perché
- *    le loro partite non hanno `winnerId` 'Team1'/'Team2' liquidabili)
+ * 1. valida l'input (ogni squadra è un SINGOLO giocatore — decisione D1:
+ *    le scommesse sono solo 1 contro 1, le bet legacy multi-uid restano
+ *    liquidabili ma non più creabili; importo intero; sport 1v1 esistente —
+ *    gli sport free-for-all non sono scommettibili perché le loro partite
+ *    non hanno `winnerId` 'Team1'/'Team2' liquidabili)
  * 2. ricalcola le quote SERVER-SIDE con lo stesso modulo puro del client
  *    (`src/lib/odds.ts`) — il client non può influenziarle
  * 3. in transazione: rilegge il saldo, addebita le lire e crea la scommessa
@@ -15,7 +17,6 @@ import { computeOdds, normalizeOddsConfig } from '../../src/lib/odds.js'
 import { db } from './admin.js'
 
 const MAX_BET = 1_000_000
-const MAX_TEAM_SIZE = 5
 
 export interface PlaceBetRequest {
   sport?: unknown
@@ -36,17 +37,17 @@ function badRequest(message: string): HttpsError {
   return new HttpsError('invalid-argument', message)
 }
 
-/** uid[] validi: array di stringhe non vuote, senza duplicati. */
+/**
+ * Squadra valida: array con UN SOLO uid (decisione D1 — le nuove scommesse
+ * sono esclusivamente 1 contro 1; lo schema resta `string[]` per coerenza
+ * con i doc bet esistenti e con la liquidazione).
+ */
 function parseTeam(value: unknown, label: string): string[] {
-  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_TEAM_SIZE) {
-    throw badRequest(`Squadra ${label}: serve almeno 1 e al massimo ${MAX_TEAM_SIZE} giocatori`)
+  if (!Array.isArray(value) || value.length !== 1) {
+    throw badRequest(`Squadra ${label}: ammesso un solo giocatore (scommesse 1 contro 1)`)
   }
-  const seen = new Set<string>()
-  for (const uid of value) {
-    if (typeof uid !== 'string' || uid.length === 0) throw badRequest(`Squadra ${label}: uid non valido`)
-    if (seen.has(uid)) throw badRequest(`Squadra ${label}: giocatori duplicati`)
-    seen.add(uid)
-  }
+  const uid = value[0]
+  if (typeof uid !== 'string' || uid.length === 0) throw badRequest(`Squadra ${label}: uid non valido`)
   return value as string[]
 }
 

@@ -201,6 +201,24 @@ describe('trigger onMatchCreated — liquidazione alla creazione partita', () =>
 })
 
 describe('backfill settleBets', () => {
+  it('senza autenticazione viene rifiutato (unauthenticated)', async () => {
+    await seedBanco()
+    const bettor = await createTestUser()
+    const a = await createTestUser()
+    const b = await createTestUser()
+    await seedMatch({ sport: SPORT, team1: [a.uid], team2: [b.uid], winnerId: 'Team1' })
+    await awaitFlush()
+    const betId = await seedPendingBet(bettor, { team1: [a.uid], team2: [b.uid], predictedWinner: 'Team1' })
+
+    const res = await callFunction<{ settled: number }>('settleBets', {})
+    expect(res.ok).toBe(false)
+    expect(res.status).toBe('unauthenticated')
+    // Nessuna scommessa liquidata e nessun movimento di lire/banco.
+    expect(await betStatus(betId)).toBe('pending')
+    const banco = await getDoc<BancoDoc>('banco/stats')
+    expect(banco!.TotalScommesseRisolte).toBeUndefined()
+  })
+
   it('liquida le scommesse pendenti su partite già decise, poi è idempotente', async () => {
     const bettor = await createTestUser()
     const a = await createTestUser()

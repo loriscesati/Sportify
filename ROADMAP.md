@@ -12,8 +12,8 @@
 | 1 — Sport, partite, ELO, classifiche | ✅ `fa155df` |
 | 2 — Scommesse (quote server-side, functions) | ✅ codice `197eea0` — **deploy pendente** |
 | A — Deploy live + verifica end-to-end scommesse | ⏳ bloccata (serve Blaze + login, solo tu) |
-| B — Test automatici su emulator | ✅ `50b311a` `d1ca12d` `b4ad92d` — 21/21 emulator + 44/44 unit |
-| C — Indurimento e sicurezza residua | ⏳ non iniziata |
+| B — Test automatici su emulator | ✅ `50b311a` `d1ca12d` `b4ad92d` |
+| C — Indurimento e sicurezza residua | ✅ codice + test (48 unit, 37/37 emulator); deploy insieme ad A |
 | D — PWA: icone, offline, collaudo iPhone | ⏳ non iniziata |
 | E — GitHub + CI + Netlify | ⏳ non iniziata |
 
@@ -25,8 +25,8 @@ Principi non negoziabili, per costruire senza fretta:
 
 1. **Una fase alla volta.** Si passa alla fase successiva solo quando i
    criteri di fatto della precedente sono verificati e committati.
-2. **Verde prima di ogni commit.** `npm test` (44 unit) sempre;
-   `npm run test:emulator` (21 integration) quando si tocca functions,
+2. **Verde prima di ogni commit.** `npm test` (48 unit) sempre;
+   `npm run test:emulator` (37 integration) quando si tocca functions,
    scommesse o liquidazione.
 3. **Niente fitur nel piatto della fase corrente.** Le idee nuove nascono
    in Fase F (backlog), non a metà fase.
@@ -42,8 +42,8 @@ Principi non negoziabili, per costruire senza fretta:
 
 | Passo | Cosa | Chi | Bloccato da |
 |---|---|---|---|
-| 1 | Decisione **D1**: partite N-vs-M (vedi in fondo) | insieme | — |
-| 2 | **Fase C** — indurimento: rules strette (repo), audit read-only, errori client | io | D1 |
+| 1 | Decisione **D1**: partite N-vs-M (vedi in fondo) | ✅ risolta: opzione (a) 1-vs-1 | — |
+| 2 | **Fase C** — indurimento: rules strette (repo), audit read-only, errori client | ✅ codice+test; audit live eseguito | — |
 | 3 | **Fase A** — deploy unico (functions + rules), smoke live, backfill legacy | tu, con i miei comandi | Blaze + login; C consigliata prima |
 | 4 | **Fase D** — PWA: icone, offline, collaudo iPhone | io | nessuna (parzialmente in parallelo ad A) |
 | 5 | **Fase E** — GitHub, CI, Netlify, tag `v1.0.0` | insieme | A e D chiuse |
@@ -123,7 +123,7 @@ Manca la prova del comportamento atomico/transazionale.
 > - Item 4 (property test ELO zero-sum): coperto dalle unit test pure su
 >   `src/lib/elo.ts` (pairwise tutti-vs-tutti, somma variazioni = 0).
 
-## Fase C — Indurimento e sicurezza residua
+## Fase C — Indurimento e sicurezza residua ✅ *(codice+test completati; deploy con Fase A)*
 
 Rischi noti e documentati in `firestore.rules`: un client autenticato
 malevolo può alterare ELO/statistiche altrui e creare partite/sport a proprio
@@ -140,8 +140,54 @@ nome. Le `lire` sono al riparo (congelate + liquidazione server-side).
 3. Gestione errori client per le chiamate functions (non deployata, offline,
    timeout) con messaggi chiari in italiano.
 
-**Criteri di fatto**: audit senza incongruenze sul live; la decisione ELO è
+**Criteri di fatto**: audit senza incongruze sul live; la decisione ELO è
 documentata qui sotto.
+
+> **✅ FASE C COMPLETATA (dic 2026)** —Decisioni e implementazione:
+>
+> - **ELO → opzione leggera** con puntatore obbligatorio: ogni update sui
+>   campi ELO/statistiche di `players/{uid}` deve includere `last_match_id`
+>   (nuovo tra le chiavi modificate → la stessa partita non è riapplicabile),
+>   la partita deve esistere, il `creator` della partita deve essere chi
+>   aggiorna e il giocatore deve essere in `players[]` della partita
+>   (`isMatchResultUpdate` in `firestore.rules`). Vale anche per il proprio
+>   documento: chi registra aggiorna l'ELO di tutti i partecipanti.
+> - **`lire` congelate**: nessun branch client le tocca; bets e banco sono
+>   scrittura solo server (Admin SDK). `settleBets` callable con guard
+>   `request.auth` (API firebase-functions v6: `request.auth`, niente
+>   `context`).
+> - **D1 applicata**: scommesse solo 1-vs-1 (team di un singolo uid),
+>   applicata client (`BettingPage`) e server (`place-bet.ts` `parseTeam`).
+> - **Scoperta importante (prova alla mano)**: le regole Firestore valutano
+>   `get()`/`exists()` sullo **stato committato**: un documento scritto con
+>   `tx.set` nella stessa transazione NON è visibile alle regole. Quindi
+>   `recordMatch` (`src/lib/matches.ts`) ora è in **due step**: (1) transazione
+>   che legge i giocatori, calcola gli ELO e committa il match; (2) transazione
+>   che ri-legge i giocatori e aggiorna ELO/statistiche col puntatore
+>   `last_match_id` (i retry sono sicuri: il puntatore è monouso).
+> - Errori client: `src/lib/errors.ts` (`callableErrorMessage`) + messaggi
+>   italiani nei test emulator.
+> - Test: **48/48 unit**, **37/37 emulator** (13 settlement + 10 place-bet +
+>   14 rules con client SDK reale), build di produzione verde.
+>
+> **Audit live (`node scripts/audit.mts`, dic 2026)** — 9 players, 93
+> matches, 1 bet, 15 sports:
+> - ❌ 1 incongruenza legacy: `matches/kBnkTeFhqVovY0REtPbH` (calcio, FFA
+>   3 giocatori) ha `eloChanges` non zero-sum (24+24−24=+24): la vecchia app
+>   non usava il pairwise. **Accettata** come dato legacy (non blocca il
+>   deploy: il nuovo codice è zero-sum; un eventuale ricalcolo one-off è
+>   backlog Fase F).
+> - ⚠ `banco/stats` (1 scommessa risolta, 1000 L incassati) non ha bet
+>   corrispondente: la vecchia app ha liquidato una scommessa poi rimossa.
+>   Accettato come quirk legacy.
+> - ⚠ `general_elo` di 8 giocatori discosta dalla media dei loro sport (la
+>   vecchia app lo calcolava diversamente): si riallinea da sole dopo le
+>   prime partite della nuova app (media degli sport, come da schema).
+> - ⚠ sport "Casuale" (vecchio seed) senza partite; 1 partita con sport key
+>   "freccette" non registrata tra gli sport: inerti, nessun effetto.
+> - ℹ il bet legacy `b3gLmXZHHHHUc8hG4ORS` (briscola 2v2) resta `pending`
+>   senza partita corrispondente: da liquidare a mano dopo il deploy
+>   (registrando la partita), come da piano Fase A.
 
 ## Fase D — PWA solida su iPhone
 
@@ -182,8 +228,8 @@ scommesse funzionanti dal dominio Netlify su iPhone.
 ## Ordine consigliato
 
 ```
-D1 ──> C ──> A (tu) ──> D ──> E ──> v1.0.0 ──> F (backlog)
-                    (D in parallelo ad A se vuoi accelerare)
+D1 ✅ ──> C ✅ ──> A (tu) ──> D ──> E ──> v1.0.0 ──> F (backlog)
+                            (D in parallelo ad A se vuoi accelerare)
 ```
 
 - B è chiusa e non blocca nulla: gli emulator non richiedono Blaze e i
@@ -194,19 +240,10 @@ D1 ──> C ──> A (tu) ──> D ──> E ──> v1.0.0 ──> F (backlo
 
 ## Decisioni da prendere insieme
 
-- [ ] Fase C: rischio ELO — opzione leggera o forte? (default consigliato:
-      leggera, ora; forte solo se emergono abusi reali)
+- [x] Fase C: rischio ELO — **risolto: opzione leggera** con puntatore
+      obbligatorio `last_match_id` validato dalle regole (vedi Fase C).
 - [ ] Fase E: nome repo GitHub e organizzazione Netlify.
-- [ ] **Partite a squadre (N-vs-M) nelle scommesse** — buco di consistenza
-      scoperto in Fase B: l'UI scommesse consente team fino a 5 giocatori e i
-      dati live contengono 16 partite 1v1 con team multi-uid, ma la nuova app
-      registra solo 1v1 con giocatori singoli (e l'ELO a squadre della vecchia
-      versione è ignoto — lo snapshot non contiene chi le scriveva). Le
-      scommesse con team multi-uid, quindi, potrebbero non avere mai una
-      partita corrispondente da registrare. Opzioni:
-      (a) limitare le scommesse a 1-vs-1 (semplice; le bet multi-uid restano
-          liquidabili solo dalle partite live esistenti finché corrispondono);
-      (b) estendere la registrazione partite a team N-vs-M definendo la
-      semantica ELO a squadre (media dei singoli? pairwise?).
-      Da decidere **prima di Fase C** (non blocca B: le scommesse multi-uid
-      restano liquidabili se qualcuno registra la partita a mano).
+- [x] **Partite a squadre (N-vs-M) nelle scommesse** — **risolto: opzione
+      (a)**, scommesse solo 1-vs-1 (client + server). Le bet multi-uid legacy
+      restano liquidabili solo registrando a mano la partita corrispondente
+      (caso noto: `b3gLmXZHHHHUc8hG4ORS`, briscola 2v2 → Fase A).

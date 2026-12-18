@@ -52,6 +52,9 @@ const env = {
   // test non devono dipenderne (le porte sono fissate in firebase.json).
   FIRESTORE_EMULATOR_HOST: process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080',
   FIREBASE_AUTH_EMULATOR_HOST: process.env.FIREBASE_AUTH_EMULATOR_HOST ?? '127.0.0.1:9099',
+  // firebase.ts si collega agli emulator solo con questa flag (mai in build
+  // di produzione: la variable non è definita → dead code eliminato).
+  VITE_EMULATORS: 'true',
 }
 
 console.log('→ Build functions…')

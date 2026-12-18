@@ -7,7 +7,7 @@
  * - `onMatchCreated` trigger Firestore: liquidazione automatica alla creazione
  *                   di una partita (nessuna partita in pareggio non liquid).
  */
-import { onCall } from 'firebase-functions/v2/https'
+import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { onDocumentCreated } from 'firebase-functions/v2/firestore'
 import { logger } from 'firebase-functions'
 import { placeBet } from './place-bet.js'
@@ -15,9 +15,15 @@ import { settleMatchOnCreate, settleAllPendingBets } from './settle.js'
 
 export { placeBet }
 
-export const settleBets = onCall(async () => {
+export const settleBets = onCall(async (request) => {
+  // Backfill idempotente: richiede autenticazione (anche se non muta dati
+  // oltre a scommesse già liquidabili dai trigger, evita abusi anonimi).
+  // firebase-functions v6: l'auth viaggia dentro request.auth (niente context).
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Devi essere autenticato')
+  }
   const result = await settleAllPendingBets()
-  logger.info('settleBets', result)
+  logger.info('settleBets', { uid: request.auth.uid, ...result })
   return result
 })
 
