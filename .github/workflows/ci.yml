@@ -1,0 +1,29 @@
+# CI (Fase E): lint + test + build a ogni push su main e ogni PR.
+# Il typecheck è incluso in `npm run build` (tsc -b && vite build).
+# I test emulator (37) restano gate locale secondo le regole di lavoro;
+# da valutare per la CI in Fase F.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    name: Lint, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Installa dipendenze
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Test unit
+        run: npm test
+      - name: Typecheck + build (incl. PWA)
+        run: npm run build
