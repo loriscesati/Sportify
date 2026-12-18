@@ -17,7 +17,7 @@
 | **N — Funzioni su Netlify (addio Blaze)** | ✅ `dfc2b30` (48 unit, 37/37 emulator); deploy con E-ante |
 | D — PWA: icone, offline, collaudo iPhone | ✅ `b71278e` (50 unit, 37/37 emulator); collaudo iPhone: tua azione |
 | G — Motion & polish UI (temi, pill, odometer, confetti) | ✅ `95bfaa3` (50 unit) |
-| H — UI desktop (dock nav, layout wide, hover) | ✅ (50 unit) |
+| H — UI desktop (dock nav, layout wide, hover) | ✅ `3d775ee` (50 unit) |
 | E-ante — Repo GitHub + sito Netlify + dominio Auth | ⏳ prima di N-deploy |
 
 ---
