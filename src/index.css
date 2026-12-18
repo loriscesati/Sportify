@@ -142,3 +142,291 @@ a {
 .lira-symbol {
   font-size: 1.2rem;
 }
+
+/* ── Layout app (Fase 1) ─────────────────────────────────────── */
+
+.app-shell {
+  min-height: 100dvh;
+  padding-bottom: calc(64px + env(safe-area-inset-bottom));
+}
+
+/* HomePage dentro la shell: non serve tutto lo schermo. */
+.app-shell .home-page {
+  min-height: calc(100dvh - 64px - env(safe-area-inset-bottom));
+  justify-content: flex-start;
+  padding-top: 48px;
+}
+
+.page {
+  padding: 16px;
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.page h1 {
+  margin: 8px 0 0;
+  font-size: 1.5rem;
+}
+
+.page h2 {
+  margin: 12px 0 0;
+  font-size: 1.15rem;
+}
+
+/* Barra di navigazione in basso. */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  background: var(--dark-grey);
+  border-top: 1px solid #444;
+  padding-bottom: env(safe-area-inset-bottom);
+  z-index: 10;
+}
+
+.nav-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 0;
+  color: var(--light-grey);
+  text-decoration: none;
+  font-size: 0.7rem;
+}
+
+.nav-item.active {
+  color: var(--azure);
+}
+
+.nav-icon {
+  font-size: 1.2rem;
+}
+
+/* Liste. */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.list-row {
+  background: var(--dark-grey);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.list-title {
+  font-weight: 600;
+}
+
+.badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  background: var(--black);
+  border: 1px solid #444;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.75rem;
+  color: var(--light-grey);
+}
+
+.muted-badge {
+  border-color: #3a3a3a;
+}
+
+.elo-badge {
+  color: var(--gold);
+  font-weight: 700;
+  border-color: var(--gold);
+}
+
+/* Form. */
+.form {
+  gap: 14px;
+}
+
+select {
+  background: var(--black);
+  border: 1px solid #444;
+  border-radius: 8px;
+  color: var(--white);
+  padding: 10px 12px;
+  font-size: 1rem;
+}
+
+select:focus {
+  outline: 2px solid var(--azure);
+}
+
+.btn-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.btn-row .btn {
+  flex: 1;
+  text-align: center;
+  text-decoration: none;
+}
+
+.fieldset {
+  border: 1px solid #444;
+  border-radius: 10px;
+  padding: 10px 12px 14px;
+  margin: 0;
+}
+
+.fieldset legend {
+  font-size: 0.85rem;
+  color: var(--light-grey);
+  padding: 0 6px;
+}
+
+.muted.small.left {
+  text-align: left;
+}
+
+/* Selettore giocatori a chip. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  background: var(--black);
+  border: 1px solid #555;
+  border-radius: 999px;
+  color: var(--light-grey);
+  padding: 6px 14px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.chip.on {
+  background: var(--azure);
+  border-color: var(--azure);
+  color: var(--white);
+  font-weight: 600;
+}
+
+/* Punteggi. */
+.score-row,
+.score-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.score-item {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.score-item span {
+  flex: 1;
+  color: var(--white);
+  font-size: 0.95rem;
+}
+
+.score-item input[type='number'] {
+  width: 90px;
+  text-align: center;
+}
+
+.score-item.radio {
+  justify-content: flex-start;
+}
+
+.score-item.radio input[type='radio'] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--azure);
+}
+
+/* Delta ELO. */
+.elo-up {
+  color: var(--green);
+  font-weight: 700;
+}
+
+.elo-down {
+  color: var(--red);
+  font-weight: 700;
+}
+
+/* Filtro. */
+.filter {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.filter select {
+  flex: 1;
+}
+
+/* Righe storico. */
+.match-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.match-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.match-players {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--light-grey);
+}
+
+.match-score {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Classifica. */
+.ranking-row .rank-pos {
+  width: 34px;
+  font-weight: 700;
+  color: var(--light-grey);
+}
+
+.rank-1 {
+  color: var(--gold);
+}
+
+.rank-2 {
+  color: var(--light-grey);
+}
+
+.rank-3 {
+  color: #cd7f32;
+}

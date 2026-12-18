@@ -1,23 +1,10 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import { auth } from '../lib/firebase'
-import { fetchPlayer, type Player } from '../lib/players'
-
-interface AuthContextValue {
-  user: User | null
-  player: Player | null
-  loading: boolean
-  refreshPlayer: () => Promise<void>
-  signOutUser: () => Promise<void>
-}
-
-const AuthContext = createContext<AuthContextValue | undefined>(undefined)
+import { logoutPlayer } from '../lib/auth'
+import { fetchPlayer } from '../lib/players'
+import type { Player } from '../lib/types'
+import { AuthContext } from './authContext'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
@@ -48,7 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function signOutUser() {
-    await auth.signOut()
+    await logoutPlayer()
   }
 
   return (
@@ -56,10 +43,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   )
-}
-
-export function useAuth(): AuthContextValue {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth deve essere usato dentro <AuthProvider>')
-  return ctx
 }

@@ -1,9 +1,28 @@
 rules_version = '2';
 
-// Sportify — regole Firestore per il progetto "incredibapp".
-// Modello: tutti gli utenti autenticati possono leggere i dati condivisi
-// (classifiche, partite, scommesse) e registrare risultati/scommesse;
-// il documento banco resta in sola lettura per i client.
+// ============================================================================
+// Sportify — regole di sicurezza Firestore per il progetto "incredibapp".
+//
+// Modello (VecchiaApp è dismessa: nessuna compatibilità legacy):
+//
+//  • players/{uid}: lettura da parte di tutti gli autenticati (classifiche).
+//    Creazione solo da parte del proprietario e SOLO con i valori iniziali
+//    esatti (impossibile "gonfiare" saldo o ELO al momento del registro).
+//    Aggiornamento dei risultati (di sé o degli altri) solo sui campi
+//    ELO/statistiche, mai su `lire` né su `mail`.
+//
+//  • Le `lire` sono congelate dopo la registrazione: nessun client può
+//    mai modificarle. Pagamenti delle scommesse ed economia di gioco
+//    richiederanno Cloud Functions (Admin SDK, che bypassa queste regole)
+//    — richiede piano Blaze.
+//
+//  • Rischi residui (best effort senza Cloud Functions): un client
+//    autenticato malevolo può comunque alterare `general_elo`,
+//    `sport_details` e `total_games_played` altrui e creare partite,
+//    scommesse e sport a proprio nome. L'integrità monetaria è garantita
+//    solo dal congelamento delle `lire` e dalla futura liquidazione
+//    server-side.
+// ============================================================================
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -15,42 +34,103 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    // Profili giocatori: lettura da parte di tutti gli autenticati (classifiche).
-    // Ognuno scrive il proprio documento; la registrazione dei risultati aggiorna
-    // gli ELO dei partecipanti (scritture cross-utente consentite agli autenticati).
+    // Chiavi realmente modificate da una update (a differenza della
+    // lettura dell'intero documento, consente di limitare i campi
+    // scrivibili).
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // Profili giocatori: lettura da tutti gli autenticati (classifiche).
+    // Creazione: solo dal proprietario, con valori iniziali esatti e
+    // `mail` uguale all'email del token Auth (normalizzata in minuscolo
+    // dal client). `created_at` deve essere il timestamp del server.
     match /players/{uid} {
       allow read: if isSignedIn();
-      allow create: if isSelf(uid);
-      allow update: if isSelf(uid)
+
+      allow create: if isSelf(uid)
+        && request.resource.data.keys().hasOnly([
+             'nome', 'cognome', 'mail', 'lire', 'general_elo',
+             'total_games_played', 'sport_details', 'created_at'
+           ])
+        && request.resource.data.mail == request.auth.token.email.toLowerCase()
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() > 0
+        && request.resource.data.cognome is string
+        && request.resource.data.cognome.size() > 0
+        && request.resource.data.lire == 1936
+        && request.resource.data.general_elo == 500
+        && request.resource.data.total_games_played == 0
+        && request.resource.data.sport_details == {}
+        && request.resource.data.created_at == request.time;
+
+      // Auto-aggiornamento: solo anagrafica.
+      // Aggiornamento dei risultati (proprio o degli altri): solo campi
+      // ELO/statistiche, con tipizzazione. Vale anche per il proprio
+      // documento: chi registra una partita aggiorna l'ELO di tutti i
+      // partecipanti, sé stesso incluso.
+      allow update: if (isSelf(uid)
+          && changedKeys().hasOnly(['nome', 'cognome']))
         || (isSignedIn()
-            && request.resource.data.lire is int
+            && changedKeys().hasOnly([
+                 'general_elo', 'sport_details', 'total_games_played'
+               ])
             && request.resource.data.general_elo is int
+            && request.resource.data.total_games_played is int
+            && request.resource.data.total_games_played >= 0
             && request.resource.data.sport_details is map);
+
       allow delete: if false;
     }
 
-    // Sport creati dagli utenti (nome, tipo punteggio, config ELO).
+    // Sport creati dagli utenti: creazione riservata al creatore
+    // (campo `creator` obbligatorio), modifiche e cancellazione solo
+    // al creatore. Lettura da parte di tutti gli autenticati.
     match /sports/{sportId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.creator == request.auth.uid;
+      allow update, delete: if isSignedIn()
+        && resource.data.creator == request.auth.uid;
     }
 
-    // Partite: chiunque autenticato può registrarne (aggiorna ELO dei giocatori).
+    // Partite: creazione da parte di un autenticato (campo `creator`
+    // obbligatorio). Aggiornamento solo al creatore o ai giocatori
+    // coinvolti nella partita. Nessuna cancellazione da client.
     match /matches/{matchId} {
       allow read: if isSignedIn();
-      allow create, update: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.creator == request.auth.uid
+        && request.resource.data.sport is string
+        && request.resource.data.sport.size() > 0;
+      allow update: if isSignedIn()
+        && (resource.data.creator == request.auth.uid
+            || ('players' in resource.data
+                && request.auth.uid in resource.data.players));
       allow delete: if false;
     }
 
-    // Scommesse: creatione e aggiornamento (settlemento) per autenticati.
+    // Scommesse: creazione solo da parte del scommettitore
+    // (`creator`), con importo intero positivo e stato iniziale
+    // 'pending'. Aggiornamento solo da parte del creatore e limitato
+    // ai campi esito. La liquidazione con pagamento richiederà
+    // Cloud Functions (le `lire` non sono scrivibili dai client).
     match /bets/{betId} {
       allow read: if isSignedIn();
-      allow create, update: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.creator == request.auth.uid
+        && request.resource.data.betAmount is int
+        && request.resource.data.betAmount > 0
+        && request.resource.data.betAmount <= 1000000
+        && request.resource.data.status == 'pending';
+      allow update: if isSignedIn()
+        && resource.data.creator == request.auth.uid
+        && changedKeys().hasOnly(['status', 'predictedWinner', 'odds']);
       allow delete: if false;
     }
 
-    // Banco da gioco: configurazione sola lettura per i client.
-    // Le statistiche vengono aggiornate solo da una funzione Cloud Function.
+    // Banco da gioco: configurazione in sola lettura per i client.
+    // Le statistiche vengono aggiornate solo da Cloud Functions.
     match /banco/{docId} {
       allow read: if isSignedIn();
       allow write: if false;

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { registerPlayer, INITIAL_LIRE } from '../lib/players'
-import { authErrorMessage } from './LoginPage'
+import { authErrorMessage, registerPlayer } from '../lib/auth'
+import { INITIAL_LIRE } from '../lib/types'
 
 export default function RegisterPage() {
   const navigate = useNavigate()

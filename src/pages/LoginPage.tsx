@@ -1,31 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { loginPlayer } from '../lib/players'
-
-/** Traduce gli errori di Firebase Auth in messaggi Italiani. */
-export function authErrorMessage(err: unknown): string {
-  const code = (err as { code?: string })?.code ?? ''
-  switch (code) {
-    case 'auth/invalid-email':
-      return 'Indirizzo email non valido.'
-    case 'auth/user-disabled':
-      return 'Questo account è stato disabilitato.'
-    case 'auth/user-not-found':
-    case 'auth/wrong-password':
-    case 'auth/invalid-credential':
-      return 'Email o password errati.'
-    case 'auth/email-already-in-use':
-      return 'Email già registrata. Prova ad accedere.'
-    case 'auth/weak-password':
-      return 'Password troppo debole (minimo 6 caratteri).'
-    case 'auth/too-many-requests':
-      return 'Troppi tentativi. Riprova più tardi.'
-    case 'auth/network-request-failed':
-      return 'Errore di rete. Controlla la connessione.'
-    default:
-      return err instanceof Error ? err.message : 'Errore inatteso. Riprova.'
-  }
-}
+import { authErrorMessage, loginPlayer } from '../lib/auth'
 
 export default function LoginPage() {
   const navigate = useNavigate()

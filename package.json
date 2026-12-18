@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "vitest run",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -23,6 +24,11 @@
     "@vitejs/plugin-react": "^6.3.1",
     "oxlint": "^1.97.0",
     "typescript": "~7.0.2",
-    "vite": "^8.4.3"
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
+  },
+  "//overrides": "glob >=15 risolve le advisory GHSA-3g3m-2fjr-6pw4 / GHSA-c6wh-w8c3-cv3g e trascina minimatch >=11.0.15 (fix di GHSA-g3hv-75wg-m249 / GHSA-c859-jr93-m5j4). Unico consumatore: workbox-build (build-time, non finisce nel bundle).",
+  "overrides": {
+    "glob": "^15.0.7"
   }
 }

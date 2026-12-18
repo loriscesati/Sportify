@@ -1,6 +1,7 @@
-import { useAuth } from '../context/AuthContext'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../context/authContext'
 
-/** Home minima della Fase 0: mostra il profilo del giocatore loggato. */
+/** Home: profilo del giocatore loggato + scorciatoie. */
 export default function HomePage() {
   const { player, signOutUser } = useAuth()
 
@@ -21,9 +22,14 @@ export default function HomePage() {
             ELO generale: {player.general_elo} · Partite giocate:{' '}
             {player.total_games_played}
           </p>
-          <p className="muted small">
-            (Le sezioni partite, classifiche e scommesse arrivano nelle prossime fasi.)
-          </p>
+          <div className="btn-row">
+            <Link className="btn primary" to="/nuova-partita">
+              Registra partita
+            </Link>
+            <Link className="btn" to="/classifiche">
+              Classifiche
+            </Link>
+          </div>
           <button className="btn" onClick={signOutUser}>
             Esci
           </button>

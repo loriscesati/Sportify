@@ -1,25 +1,46 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { AuthProvider, useAuth } from './context/AuthContext'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { AuthProvider } from './context/AuthContext'
+import { useAuth } from './context/authContext'
+import BottomNav from './components/BottomNav'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import HomePage from './pages/HomePage'
+import SportsPage from './pages/SportsPage'
+import NewMatchPage from './pages/NewMatchPage'
+import HistoryPage from './pages/HistoryPage'
+import LeaderboardsPage from './pages/LeaderboardsPage'
 
 function ProtectedRoutes() {
   const { user, loading } = useAuth()
+  const location = useLocation()
+  const isAuthPage =
+    location.pathname === '/login' || location.pathname === '/register'
+
   if (loading) return <main className="auth-page"><p>Caricamento…</p></main>
+
   return (
-    <Routes>
-      <Route path="/" element={user ? <HomePage /> : <Navigate to="/login" replace />} />
-      <Route
-        path="/login"
-        element={user ? <Navigate to="/" replace /> : <LoginPage />}
-      />
-      <Route
-        path="/register"
-        element={user ? <Navigate to="/" replace /> : <RegisterPage />}
-      />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <div className={user && !isAuthPage ? 'app-shell' : undefined}>
+      <Routes>
+        <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
+        <Route
+          path="/register"
+          element={user ? <Navigate to="/" replace /> : <RegisterPage />}
+        />
+        {user ? (
+          <>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/sport" element={<SportsPage />} />
+            <Route path="/nuova-partita" element={<NewMatchPage />} />
+            <Route path="/storico" element={<HistoryPage />} />
+            <Route path="/classifiche" element={<LeaderboardsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </>
+        ) : (
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        )}
+      </Routes>
+      {user && !isAuthPage && <BottomNav />}
+    </div>
   )
 }
 
