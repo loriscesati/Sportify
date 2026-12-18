@@ -39,6 +39,14 @@ interface MatchDoc {
   date?: { toDate?: () => Date }
 }
 
+/** Serializza un Error in modo utile nei log (message/stack sono non-enumerable). */
+function serializeError(err: unknown): { errMessage: string; errStack?: string } {
+  if (err instanceof Error) {
+    return { errMessage: err.message, ...(err.stack ? { errStack: err.stack } : {}) }
+  }
+  return { errMessage: String(err) }
+}
+
 function sameTeam(a?: string[], b?: string[]): boolean {
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
   const sb = new Set(b)
@@ -81,10 +89,17 @@ async function settleBetAgainstMatch(betId: string, bet: BetDoc, match: MatchDoc
 
   await db.runTransaction(async (tx) => {
     const betRef = db.doc(`bets/${betId}`)
+    const bancoRef = db.doc('banco/stats')
+    // Firestore vieta letture DOPO una scrittura nella stessa transazione:
+    // eseguiamo quindi tutte le letture prima di qualsiasi scrittura.
     const betSnap = await tx.get(betRef)
+    const bancoSnap = await tx.get(bancoRef)
     const current = betSnap.data() as BetDoc | undefined
     // Idempotenza: dentro la transazione lo stato dev'essere ancora pending.
     if (!betSnap.exists || current?.status !== 'pending') return
+
+    const stats = (bancoSnap.data() ?? {}) as Record<string, unknown>
+    const oldMedia = typeof stats.MediaGuadagno === 'number' ? stats.MediaGuadagno : systemGainLoss
 
     tx.update(betRef, { status: won ? 'won' : 'lost', settledAt: FieldValue.serverTimestamp() })
 
@@ -92,10 +107,6 @@ async function settleBetAgainstMatch(betId: string, bet: BetDoc, match: MatchDoc
       tx.update(db.doc(`players/${bet.playerId}`), { lire: FieldValue.increment(payout) })
     }
 
-    const bancoRef = db.doc('banco/stats')
-    const statsSnap = await tx.get(bancoRef)
-    const stats = (statsSnap.data() ?? {}) as Record<string, unknown>
-    const oldMedia = typeof stats.MediaGuadagno === 'number' ? stats.MediaGuadagno : systemGainLoss
     tx.set(
       bancoRef,
       {
@@ -136,7 +147,8 @@ export async function settleMatchOnCreate(matchId: string): Promise<void> {
       logger.info('scommessa liquidata', { betId: betDoc.id, outcome })
     } catch (err) {
       // Un errore su una scommessa non blocca le altre (come nella vecchia app).
-      logger.error('errore liquidazione', { betId: betDoc.id, err })
+      // NB: JSON.stringify(Error) === '{}' → serializziamo message/stack esplicitamente.
+      logger.error('errore liquidazione', { betId: betDoc.id, ...serializeError(err) })
     }
   }
 }
@@ -174,11 +186,15 @@ export async function settleAllPendingBets(): Promise<{ settled: number; skipped
       continue
     }
     try {
-      await settleBetAgainstMatch(betDoc.id, bet, match)
-      settled++
+      // Ritorna undefined se la transazione è stata un no-op (es. scommessa
+      // già liquidata da un trigger concorrente): in quel caso NON conta come
+      // risolta da questa passata.
+      const outcome = await settleBetAgainstMatch(betDoc.id, bet, match)
+      if (outcome) settled++
+      else skipped++
     } catch (err) {
       skipped++
-      logger.error('errore liquidazione backfill', { betId: betDoc.id, err })
+      logger.error('errore liquidazione backfill', { betId: betDoc.id, ...serializeError(err) })
     }
   }
   return { settled, skipped }

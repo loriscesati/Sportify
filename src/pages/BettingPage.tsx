@@ -42,7 +42,10 @@ export default function BettingPage() {
   useEffect(() => {
     Promise.all([fetchSports(), fetchAllPlayers()])
       .then(([s, p]) => {
-        setSports(s)
+        // Scommesse solo per sport 1 contro 1: le partite free-for-all non
+        // hanno `winnerId` 'Team1'/'Team2', quindi una scommessa sopra non
+        // potrebbe mai essere liquidata (stesso guard nel callable placeBet).
+        setSports(s.filter((sp) => sp.eloType === 'oneVsOne'))
         setPlayers(p)
       })
       .catch((e) =>
@@ -193,6 +196,7 @@ export default function BettingPage() {
         Saldo: <strong>{balance.toLocaleString('it-IT')} lire</strong> ·{' '}
         <Link to="/mie-scommesse">le mie scommesse</Link>
       </p>
+      <p className="muted small left">Si scommette solo sugli sport 1 contro 1.</p>
       {loadError && <p className="error">{loadError}</p>}
       {error && <p className="error">{error}</p>}
 

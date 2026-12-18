@@ -2,7 +2,9 @@
  * Callable `placeBet`: unica via per scommettere (le regole Firestore
  * bloccano ogni scrittura client su `bets` e su `players.lire`).
  *
- * 1. valida l'input (team non vuoti e disgiunti, importo intero, ecc.)
+ * 1. valida l'input (team non vuoti e disgiunti, importo intero, sport
+ *    1v1 esistente — gli sport free-for-all non sono scommettibili perché
+ *    le loro partite non hanno `winnerId` 'Team1'/'Team2' liquidabili)
  * 2. ricalcola le quote SERVER-SIDE con lo stesso modulo puro del client
  *    (`src/lib/odds.ts`) — il client non può influenziarle
  * 3. in transazione: rilegge il saldo, addebita le lire e crea la scommessa
@@ -74,6 +76,21 @@ export const placeBet = onCall(async (request): Promise<PlaceBetResponse> => {
     throw badRequest(`L'importo deve essere un intero tra 1 e ${MAX_BET} lire`)
   }
   const betAmount = data.betAmount
+
+  // ---- guard sport: deve esistere ed essere 1 contro 1 ---------------------
+  // Le scommesse si liquidano solo su partite 1v1 (winnerId 'Team1'/'Team2'):
+  // gli sport free-for-all non hanno partite liquidabili, quindi qui la
+  // scommessa va rifiutata (il client filtra, ma il guard server è l'unica
+  // via affidabile). La ricerca è case-insensitive perché `sport` è la chiave
+  // minuscola mentre `sports.name` mantiene la capitalizzazione originale.
+  const sportsSnap = await db.collection('sports').get()
+  const sportDoc = sportsSnap.docs.find(
+    (d) => String((d.data() as Record<string, unknown>).name ?? '').trim().toLowerCase() === sport,
+  )
+  if (!sportDoc) throw badRequest(`Sport non trovato: ${sport}`)
+  if ((sportDoc.data() as Record<string, unknown>).eloType !== 'oneVsOne') {
+    throw badRequest('Le scommesse sono disponibili solo per gli sport 1 contro 1')
+  }
 
   // ---- dati necessari alle quote ------------------------------------------
   const allUids = [...team1, ...team2]
