@@ -1,0 +1,135 @@
+# Roadmap Sportify — costruzione solida, per fasi
+
+> Principio guida: **una fase alla volta**. Ogni fase si chiude solo quando i
+> suoi "criteri di fatto" sono verificati. Niente refactor grandi a metà
+> fase, niente funzionalità nuove prima della fase corrente.
+
+## Stato attuale
+
+| Fase | Stato |
+|---|---|
+| 0 — Scaffold, auth, regole base | ✅ `34dd0c1`, `a2efaf7` |
+| 1 — Sport, partite, ELO, classifiche | ✅ `fa155df` |
+| 2 — Scommesse (quote server-side, functions) | ✅ codice `197eea0` — **deploy pendente** |
+| A — Deploy live + verifica end-to-end scommesse | ⏳ bloccata (serve Blaze + login, solo tu) |
+| B — Test automatici su emulator | ⏳ non iniziata |
+| C — Indurimento e sicurezza residua | ⏳ non iniziata |
+| D — PWA: icone, offline, collaudo iPhone | ⏳ non iniziata |
+| E — GitHub + CI + Netlify | ⏳ non iniziata |
+
+---
+
+## Fase A — Deploy live e verifica end-to-end *(spettatore: tu)*
+
+Obbligatorio prima di toccare qualsiasi cosa che tocca le scommesse live.
+
+1. Piano Blaze + `firebase login` + `firebase use incredibapp`.
+2. `firebase deploy --only firestore:rules,functions` (vedi `functions/DEPLOY.md`).
+3. Smoke test live con account di prova:
+   - scommessa di prova → saldo scalato, bet doc con schema corretto;
+   - registrazione partita corrispondente → bet liquidato (vinto/perso);
+   - `banco/stats` aggiornato coerentemente;
+   - seconda scommessa identica sulla stessa partita → **nessun doppio
+     pagamento** (idempotenza del trigger).
+4. Backfill: invocare il callable `settleBets` per il bet legacy
+   `b3gLmXZHHHHUc8hG4ORS` mai liquidato dalla vecchia app.
+
+**Criteri di fatto**: i 4 punti sopra verificati a mano sul live.
+
+## Fase B — Test automatici su emulator *(si può iniziare subito, in parallelo ad A)*
+
+Le functions oggi sono testate solo a livello di modulo puro (quote, ELO).
+Manca la prova del comportamento atomico/transazionale.
+
+1. Setup `firebase emulators:*` nello script di test (`firebase-tools` come
+   devDependency; gli emulator girano in locale, senza Blaze).
+2. Test integration `placeBet`:
+   - validazioni (team vuoti, sovrapposti, >5, importo non intero/fuori range,
+     saldo insufficiente);
+   - ricalcolo quote server-side (il client non può iniettare quote false);
+   - addebito atomico: due scommesse concorrenti non possono spendere più
+     del saldo.
+3. Test integration liquidazione:
+   - 1v1, FFA, orientamento invertito delle squadre;
+   - pareggio → bet resta `pending`;
+   - doppia esecuzione → idempotente;
+   - `banco/stats` sommabile correttamente (4+1 scommesse → media esatta).
+4. Property test ELO: per ogni partita, somma delle variazioni = 0 per ogni
+   coppia (zero-sum pairwise), `general_elo` = media degli sport.
+5. GitHub Actions (la creeremo in Fase E, ma gli script di test già da ora):
+   `tsc -b` + `vitest run` + test emulator in CI.
+
+**Criteri di fatto**: suite verde in locale e ripetibile con un comando
+(`npm test` include gli integration test).
+
+## Fase C — Indurimento e sicurezza residua
+
+Rischi noti e documentati in `firestore.rules`: un client autenticato
+malevolo può alterare ELO/statistiche altrui e creare partite/sport a proprio
+nome. Le `lire` sono al riparo (congelate + liquidazione server-side).
+
+1. **Decisione** (con te): quanto chiudere il Risiko ELO?
+   - opzione leggera: regole più strette (es. update ELO solo se chi aggiorna
+     è tra i partecipanti della partita — verificabile via get);
+   - opzione forte: registrazione partite via callable (come le scommesse);
+     costo: più lavoro e una migration del flusso attuale.
+2. Script di audit read-only (`audit.mts`): somma `banco/stats` vs bet reali,
+   ELO dei giocatori vs ricalcolo dalle partite, bet orfani, sport senza
+   partite. Da eseguire dopo ogni deploy delle functions.
+3. Gestione errori client per le chiamate functions (non deployata, offline,
+   timeout) con messaggi chiari in italiano.
+
+**Criteri di fatto**: audit senza incongruenze sul live; la decisione ELO è
+documentata qui sotto.
+
+## Fase D — PWA solida su iPhone
+
+1. Icone reali (placeholder ora), splash icon, `apple-touch-icon`.
+2. Offline: strategica SW — le letture (classifiche, storico) degradano a
+   cache; le scritture mostrano errore chiaro se offline.
+3. Prompt "installa" e verifica reale: Safari iPhone → share → Add to Home
+   Screen, standalone, safe-area, keyboard che non copre i form.
+4. Passata UX: stati vuoti, loading, errori tradotti, conferme prima delle
+   azioni irreversibili.
+
+**Criteri di fatto**: installata su iPhone reale, funziona in standalone,
+nessun layout rotto a 375px.
+
+## Fase E — Consegna: GitHub + CI + Netlify
+
+1. Repo GitHub (tu lo crei; niente commit di `inspect-live.mts` e affini —
+   sposto gli script di smoke in `scripts/`).
+2. GitHub Actions: lint/type/test/build a ogni push; deploy functions solo
+   se verdi.
+3. Netlify: build da repo, redirect SPA, dominio aggiunto agli **authorized
+   domains** di Firebase Auth (senza questo il login muore).
+4. Tag `v1.0.0` solo dopo Fase D collaudata.
+
+**Criteri di fatto**: push su GitHub → build verde → sito live → login e
+scommesse funzionanti dal dominio Netlify su iPhone.
+
+## Fase F — Dopo il lancio (backlog, non promesso)
+
+- App Check (mitiga abuse da client non autentici);
+- export giornaliero Firestore (backup);
+- statistiche banco più ricche (grafici, storico scommesse);
+- notifiche "la tua scommessa è stata liquidata".
+
+---
+
+## Ordine consigliato
+
+```
+A (tu, quando puoi)  ──┐
+                       ├──>  C  ──>  D  ──>  E  ──>  F
+B (io, subito)     ────┘
+```
+
+B non dipende da A (gli emulator non richiedono Blaze) e rende C e D più
+sicuri da cambiare.
+
+## Decisioni da prendere insieme
+
+- [ ] Fase C: rischio ELO — opzione leggera o forte? (default consigliato:
+      leggera, ora; forte solo se emergono abusi reali)
+- [ ] Fase E: nome repo GitHub e organizzazione Netlify.
