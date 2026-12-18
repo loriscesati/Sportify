@@ -15,7 +15,7 @@
 | B — Test automatici su emulator | ✅ `50b311a` `d1ca12d` `b4ad92d` |
 | C — Indurimento e sicurezza residua | ✅ codice `b1c8f6b` (48 unit, 37/37 emulator); deploy rules dopo Fase N |
 | **N — Funzioni su Netlify (addio Blaze)** | ✅ `dfc2b30` (48 unit, 37/37 emulator); deploy con E-ante |
-| D — PWA: icone, offline, collaudo iPhone | ⏳ non iniziata |
+| D — PWA: icone, offline, collaudo iPhone | ✅ codice+test (50 unit, 37/37 emulator); collaudo iPhone: tua azione |
 | E-ante — Repo GitHub + sito Netlify + dominio Auth | ⏳ prima di N-deploy |
 
 ---
@@ -49,7 +49,7 @@ Principi non negoziabili, per costruire senza fretta:
 | 4 | **Fase N** — porta `placeBet`/`settleBets` su Netlify Functions, test in-process, client fetch, cancella `functions/` | io | — |
 | 5 | **E-ante** — repo GitHub + sito Netlify + secret `FIREBASE_SERVICE_ACCOUNT` + dominio Auth | tu (comandi da me) | N verde |
 | 6 | **C-deploy** — deploy rules `firebase login --non-interactive` (Spark basta per le rules), smoke live, backfill bet legacy | tu, con i miei comandi | E-ante |
-| 7 | **Fase D** — PWA: icone, offline, collaudo iPhone | io | nessuna (in parallelo) |
+| 7 | **Fase D** — PWA: icone, offline, collaudo iPhone | ✅ codice+test; collaudo iPhone = te (checklist in fondo alla fase) | — |
 | 8 | Tag `v1.0.0` + **Fase F** backlog | insieme | C-deploy e D chiuse |
 
 Perché N prima del deploy: senza Blaze i callable Cloud Functions non sono
@@ -235,7 +235,7 @@ secret `FIREBASE_SERVICE_ACCOUNT`, pusha, aggiungi il dominio Netlify agli
 (su Spark funziona, gratis) → smoke live + backfill bet legacy
 `b3gLmXZHHHHUc8hG4ORS`.
 
-## Fase D — PWA solida su iPhone
+## Fase D — PWA solida su iPhone ✅ *(codice+test completati; collaudo iPhone: tua azione)*
 
 1. Icone reali (placeholder ora), splash icon, `apple-touch-icon`.
 2. Offline: strategica SW — le letture (classifiche, storico) degradano a
@@ -247,6 +247,46 @@ secret `FIREBASE_SERVICE_ACCOUNT`, pusha, aggiungi il dominio Netlify agli
 
 **Criteri di fatto**: installata su iPhone reale, funziona in standalone,
 nessun layout rotto a 375px.
+
+### Cosa è stato fatto (codice)
+
+- **Icone reali** generate da `public/favicon.svg` (rettangolo scuro, anello
+  azzurro, "S" oro) con `scripts/generate-icons.mjs` (one-off, deps
+  `@resvg/resvg-js` + `dejavu-fonts-ttf` via `npm i --no-save`, non in
+  package.json): `pwa-192x192.png`, `pwa-512x512.png`,
+  `pwa-maskable-512x512.png` (full-bleed, safe-zone 80% rispettata) e
+  `apple-touch-icon.png` 180×180 (full-bleed, iOS la usa come splash).
+  Manifest e link `apple-touch-icon` puntano ora alle varianti corrette;
+  rimosso `public/icons.svg` (sprite avanzato, non referenziato).
+- **Offline letture/scritture**: `firebase.ts` usa `initializeFirestore` +
+  `persistentLocalCache()` (IndexedDB, guard su `typeof indexedDB` per i test
+  node/emulator); SW con `navigateFallback: /index.html` (deep link offline)
+  e denylist `.netlify/`; `OfflineBanner` avvisa quando si perde la rete.
+- **Scritture offline**: `errors.ts` riconosce lo stato offline
+  (`navigator.onLine`) e dà messaggio dedicato anche per `fetch` rifiutato;
+  nuovo `dataErrorMessage()` per gli errori Firestore (permessi/generico),
+  applicato a tutte le pagine (niente più `e.message` grezzo in inglese).
+- **Install prompt**: `InstallPrompt` intercetta `beforeinstallprompt`
+  (Chromium: bottone "Installa"), iOS Safari mostra le istruzioni manuali
+  "Condividi → Aggiungi a Home"; dismiss ricordato in localStorage, banner
+  assente in standalone.
+- **UX pass**: stati vuoti/loading già presenti su tutte le pagine; non
+  esistono azioni distruttive in UI (nessuna delete), quindi nessuna conferma
+  extra richiesta; la conferma implicita delle scommesse resta il submit
+  esplicito con saldo e vincita potenziale mostrati prima.
+- **Verifica**: 50/50 unit (+2 offline), 37/37 emulator, lint invariato
+  (warning pre-esistenti fuori scope), build ok.
+
+### Collaudo iPhone (tua azione, dopo deploy)
+
+1. Safari → Condividi → **Aggiungi a Home** → l'icona è quella nuova (anello
+   azzurro su scuro, senza sfondo bianco).
+2. Apri dall'icona: si apre in **standalone** (senza barra Safari), splash
+   scura, safe-area rispettata (notifica/Dynamic Island, home indicator).
+3. Modalità aereo: la shell si apre, le letture mostrano dati in cache,
+   compare il banner "Sei offline", una scommessa dà errore chiaro.
+4. A 375px: BottomNav a 6 tab senza tagli, form sfruttabili, la tastiera non
+   copre i campi.
 
 ## Fase E — Consegna: GitHub + CI + Netlify
 
@@ -275,10 +315,10 @@ scommesse funzionanti dal dominio Netlify su iPhone.
 
 ```
 D1 ✅ ──> C ✅ ──> N ✅ ──> E-ante (tu) ──> C-deploy (tu) ──> v1.0.0 ──> F
-                             (D in parallelo, non blocca nulla)
+                             (D ✅ codice; collaudo iPhone dopo deploy)
 ```
 
-- N è verde in locale (48 unit + 37/37 emulator + build): il deploy live
+- N è verde in locale (ora 50 unit + 37/37 emulator + build): il deploy live
   arriva con E-ante/C-deploy.
 - C-deploy usa `firebase login` solo per le **rules** (Spark, gratis);
   l'audit live (`scripts/audit.mts`) si riesegue dopo, come da Fase C.

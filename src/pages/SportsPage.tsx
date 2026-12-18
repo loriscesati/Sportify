@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../context/authContext'
 import { createSport, fetchSports } from '../lib/sports'
+import { dataErrorMessage } from '../lib/errors'
 import {
   ELO_TYPE_LABEL,
   SCORE_TYPE_LABEL,
@@ -24,7 +25,7 @@ export default function SportsPage() {
   useEffect(() => {
     fetchSports()
       .then(setSports)
-      .catch((e) => setError(e instanceof Error ? e.message : 'Errore caricamento sport'))
+      .catch((e) => setError(dataErrorMessage(e)))
   }, [])
 
   async function onCreate(e: React.FormEvent) {
@@ -46,7 +47,7 @@ export default function SportsPage() {
       setName('')
       setSports(await fetchSports())
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore nella creazione')
+      setError(dataErrorMessage(err))
     } finally {
       setSaving(false)
     }

@@ -2,6 +2,8 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/authContext'
 import BottomNav from './components/BottomNav'
+import OfflineBanner from './components/OfflineBanner'
+import InstallPrompt from './components/InstallPrompt'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import HomePage from './pages/HomePage'
@@ -17,11 +19,18 @@ function ProtectedRoutes() {
   const location = useLocation()
   const isAuthPage =
     location.pathname === '/login' || location.pathname === '/register'
+  const inApp = !!user && !isAuthPage
 
   if (loading) return <main className="auth-page"><p>Caricamento…</p></main>
 
   return (
-    <div className={user && !isAuthPage ? 'app-shell' : undefined}>
+    <div className={inApp ? 'app-shell' : undefined}>
+      {inApp && (
+        <>
+          <OfflineBanner />
+          <InstallPrompt />
+        </>
+      )}
       <Routes>
         <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
         <Route

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { FnError, fnErrorMessage } from './errors'
+import { describe, expect, it, vi } from 'vitest'
+import { dataErrorMessage, FnError, fnErrorMessage } from './errors'
 
 /** Stub dell'errore rilanciato da `callFn`: basta `status` e `message`. */
 function fnError(status: number, message: string): unknown {
@@ -45,5 +45,31 @@ describe('fnErrorMessage', () => {
     expect(fnErrorMessage(undefined)).toBe('Errore inatteso. Riprova più tardi.')
     expect(fnErrorMessage('boom')).toBe('Errore inatteso. Riprova più tardi.')
     expect(fnErrorMessage({ status: '42' })).toBe('Errore inatteso. Riprova più tardi.')
+  })
+})
+
+describe('offline e Firestore (Fase D)', () => {
+  const OFFLINE = 'Sei offline: connessione non disponibile. Riattiva la rete e riprova.'
+
+  it('fnErrorMessage: fetch rifiutato da offline → messaggio dedicato', () => {
+    vi.stubGlobal('navigator', { onLine: false })
+    try {
+      expect(fnErrorMessage(new TypeError('Failed to fetch'))).toBe(OFFLINE)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('dataErrorMessage: offline, permission-denied e generico', () => {
+    vi.stubGlobal('navigator', { onLine: false })
+    try {
+      expect(dataErrorMessage(new Error("ERROR (code='unavailable')"))).toBe(OFFLINE)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(dataErrorMessage({ code: 'firestore/permission-denied' })).toBe(
+      'Non hai i permessi per completare questa Operazione.',
+    )
+    expect(dataErrorMessage(new Error('boom'))).toBe('Operazione non riuscita. Riprova più tardi.')
   })
 })

@@ -4,6 +4,7 @@ import { useAuth } from '../context/authContext'
 import { fetchAllPlayers } from '../lib/players'
 import { recordMatch } from '../lib/matches'
 import { fetchSports } from '../lib/sports'
+import { dataErrorMessage } from '../lib/errors'
 import type { MatchResult } from '../lib/match-elo'
 import {
   ELO_TYPE_LABEL,
@@ -49,9 +50,7 @@ export default function NewMatchPage() {
         setSports(s)
         setPlayers(p)
       })
-      .catch((e) =>
-        setLoadError(e instanceof Error ? e.message : 'Errore di caricamento'),
-      )
+      .catch((e) => setLoadError(dataErrorMessage(e)))
   }, [])
 
   // Reset risultati quando cambiano sport o partecipanti.
@@ -90,7 +89,7 @@ export default function NewMatchPage() {
       const outcome = await recordMatch({ sport, playerIds: selected, result }, user.uid)
       setSummary({ eloChanges: outcome.eloChanges, sportName: sport.name })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore nella registrazione')
+      setError(dataErrorMessage(err))
     } finally {
       setSaving(false)
     }

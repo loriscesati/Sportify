@@ -1,6 +1,11 @@
 import { initializeApp } from 'firebase/app'
 import { connectAuthEmulator, getAuth } from 'firebase/auth'
-import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore'
+import {
+  connectFirestoreEmulator,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+} from 'firebase/firestore'
 
 // Test di integrazione: con VITE_EMULATORS=true (set da
 // scripts/test-emulators.mjs / vitest.emulator.config.ts) il client SDK si
@@ -28,7 +33,17 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig)
 
 export const auth = getAuth(app)
-export const db = getFirestore(app)
+
+/**
+ * Persistenza offline (Fase D): letture che degradano alla cache di
+ * IndexedDB e scritture in coda mentre l'app è offline. Attiva solo nel
+ * browser: i test di integrazione girano in environment node (senza
+ * indexedDB) e lì il client deve restare quello di default.
+ */
+export const db =
+  typeof indexedDB !== 'undefined'
+    ? initializeFirestore(app, { localCache: persistentLocalCache() })
+    : getFirestore(app)
 
 if (useEmulators) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })

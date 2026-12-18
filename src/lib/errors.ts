@@ -10,6 +10,14 @@
 
 const GENERIC = 'Errore inatteso. Riprova più tardi.'
 
+/** Messaggio unico per "sei offline" (scritture impossibili, letture stale). */
+const OFFLINE = 'Sei offline: connessione non disponibile. Riattiva la rete e riprova.'
+
+/** true se il browser dichiara di non avere connettività (in node: false). */
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false
+}
+
 /** Errore rilanciato dal client delle Netlify Functions (vedi `fn.ts`). */
 export class FnError extends Error {
   readonly status: number
@@ -52,8 +60,26 @@ export function fnErrorMessage(err: unknown): string {
     case 503:
       return 'Servizio temporaneamente non raggiungibile. Riprova più tardi.'
     default:
-      // Errore di rete (fetch rifiutato) o status sconosciuto: il testo grezzo
-      // spesso è in inglese → messaggio generico.
+      // Errore di rete (fetch rifiutato), status sconosciuto o assente:
+      // offline → messaggio dedicato; altrimenti il generico (il testo
+      // grezzo è spesso in inglese).
+      if (isOffline()) return OFFLINE
       return GENERIC
   }
+}
+
+/**
+ * Messaggi italiani per gli errori di letture/scritture Firestore dirette
+ * (i messaggi grezzi del SDK sono in inglese, es. "ERROR (code='unavailable')"
+ * o "Firebase: Error (auth/network-request-failed)"). Le pagine li usano per
+ * gli stati di errore; i messaggi di business delle Netlify Functions passano
+ * invece da `fnErrorMessage`.
+ */
+export function dataErrorMessage(err: unknown): string {
+  if (isOffline()) return OFFLINE
+  const code = (err as { code?: string } | null | undefined)?.code ?? ''
+  if (code.includes('permission-denied')) {
+    return 'Non hai i permessi per completare questa Operazione.'
+  }
+  return 'Operazione non riuscita. Riprova più tardi.'
 }

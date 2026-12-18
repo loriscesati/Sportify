@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchMatches, fetchPlayerNames, type MatchView } from '../lib/matches'
 import { fetchSports } from '../lib/sports'
+import { dataErrorMessage } from '../lib/errors'
 
 /**
  * Storico partite.
@@ -24,7 +25,7 @@ export default function HistoryPage() {
         const uids = m.flatMap((x) => x.players)
         setNames(await fetchPlayerNames(uids))
       })
-      .catch((e) => setError(e instanceof Error ? e.message : 'Errore caricamento'))
+      .catch((e) => setError(dataErrorMessage(e)))
   }, [])
 
   const filtered = useMemo(() => {

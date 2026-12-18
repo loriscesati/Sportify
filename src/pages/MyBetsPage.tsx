@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/authContext'
 import { fetchMyBets, type Bet } from '../lib/bets'
+import { dataErrorMessage } from '../lib/errors'
 
 const STATUS_LABEL: Record<Bet['status'], string> = {
   pending: 'In gioco',
@@ -24,7 +25,7 @@ export default function MyBetsPage() {
     if (!user) return
     fetchMyBets(user.uid)
       .then(setBets)
-      .catch((e) => setError(e instanceof Error ? e.message : 'Errore di caricamento'))
+      .catch((e) => setError(dataErrorMessage(e)))
   }, [user])
 
   const pending = bets?.filter((b) => b.status === 'pending') ?? []

@@ -4,7 +4,7 @@ import { useAuth } from '../context/authContext'
 import { fetchAllPlayers, shortName } from '../lib/players'
 import { fetchSports } from '../lib/sports'
 import { loadOddsContext, placeBet } from '../lib/bets'
-import { fnErrorMessage } from '../lib/errors'
+import { dataErrorMessage, fnErrorMessage } from '../lib/errors'
 import type { OddsResult } from '../lib/odds'
 import type { Player, Sport } from '../lib/types'
 
@@ -50,9 +50,7 @@ export default function BettingPage() {
         setSports(s.filter((sp) => sp.eloType === 'oneVsOne'))
         setPlayers(p)
       })
-      .catch((e) =>
-        setLoadError(e instanceof Error ? e.message : 'Errore di caricamento'),
-      )
+      .catch((e) => setLoadError(dataErrorMessage(e)))
   }, [])
 
   // Reset quando cambia lo sport.

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchAllPlayers } from '../lib/players'
 import { fetchSports } from '../lib/sports'
+import { dataErrorMessage } from '../lib/errors'
 import { DEFAULT_ELO, sportKey, type Player, type Sport, type SportStats } from '../lib/types'
 
 type Row = { player: Player; elo: number; games: number; wins: number }
@@ -18,7 +19,7 @@ export default function LeaderboardsPage() {
         setPlayers(p)
         setSports(s)
       })
-      .catch((e) => setError(e instanceof Error ? e.message : 'Errore caricamento'))
+      .catch((e) => setError(dataErrorMessage(e)))
   }, [])
 
   const rows = useMemo<Row[]>(() => {

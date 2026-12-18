@@ -39,7 +39,7 @@ export default defineConfig({
             type: 'image/png',
           },
           {
-            src: 'pwa-512x512.png',
+            src: 'pwa-maskable-512x512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
@@ -48,6 +48,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        // SPA offline (Fase D): i deep link (es. /scommesse) riaprono la
+        // shell precached; i dati vengono dalla cache di Firestore (SDK).
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/\.netlify\//],
       },
     }),
   ],
