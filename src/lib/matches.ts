@@ -25,6 +25,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore'
 import { db } from './firebase'
+import { shortName } from './players'
 import { sportElo } from './elo'
 import { computeEloChanges, topScoreIndices, type MatchResult } from './match-elo'
 import {
@@ -44,12 +45,6 @@ export interface RecordMatchInput {
 export interface RecordMatchOutcome {
   matchId: string
   eloChanges: Record<string, number>
-}
-
-/** Nome visualizzato compatto: "Mario R.". */
-function shortName(p: Player): string {
-  const c = p.cognome?.trim()
-  return c ? `${p.nome} ${c.charAt(0).toUpperCase()}.` : p.nome
 }
 
 /** Indici vincenti in base al risultato inserito. */

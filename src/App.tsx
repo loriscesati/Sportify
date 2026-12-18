@@ -9,6 +9,8 @@ import SportsPage from './pages/SportsPage'
 import NewMatchPage from './pages/NewMatchPage'
 import HistoryPage from './pages/HistoryPage'
 import LeaderboardsPage from './pages/LeaderboardsPage'
+import BettingPage from './pages/BettingPage'
+import MyBetsPage from './pages/MyBetsPage'
 
 function ProtectedRoutes() {
   const { user, loading } = useAuth()
@@ -33,6 +35,8 @@ function ProtectedRoutes() {
             <Route path="/nuova-partita" element={<NewMatchPage />} />
             <Route path="/storico" element={<HistoryPage />} />
             <Route path="/classifiche" element={<LeaderboardsPage />} />
+            <Route path="/scommesse" element={<BettingPage />} />
+            <Route path="/mie-scommesse" element={<MyBetsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </>
         ) : (

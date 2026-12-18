@@ -191,6 +191,7 @@ a {
 
 .nav-item {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -198,7 +199,14 @@ a {
   padding: 8px 0;
   color: var(--light-grey);
   text-decoration: none;
-  font-size: 0.7rem;
+  font-size: 0.62rem;
+}
+
+.nav-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .nav-item.active {

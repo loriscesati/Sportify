@@ -5,6 +5,7 @@ const tabs = [
   { to: '/sport', label: 'Sport', icon: '🎯' },
   { to: '/nuova-partita', label: 'Partita', icon: '➕' },
   { to: '/storico', label: 'Storico', icon: '📜' },
+  { to: '/scommesse', label: 'Scommesse', icon: '🎲' },
   { to: '/classifiche', label: 'Classifiche', icon: '🏆' },
 ]
 

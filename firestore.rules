@@ -110,23 +110,12 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Scommesse: creazione solo da parte del scommettitore
-    // (`creator`), con importo intero positivo e stato iniziale
-    // 'pending'. Aggiornamento solo da parte del creatore e limitato
-    // ai campi esito. La liquidazione con pagamento richiederà
-    // Cloud Functions (le `lire` non sono scrivibili dai client).
+    // Scommesse: SCRITTURE SOLO DA CLOUD FUNCTIONS (`placeBet` ricalcola
+    // le quote server-side e addebita le lire in transazione; l'Admin SDK
+    // bypassa queste regole). I client possono solo leggere.
     match /bets/{betId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn()
-        && request.resource.data.creator == request.auth.uid
-        && request.resource.data.betAmount is int
-        && request.resource.data.betAmount > 0
-        && request.resource.data.betAmount <= 1000000
-        && request.resource.data.status == 'pending';
-      allow update: if isSignedIn()
-        && resource.data.creator == request.auth.uid
-        && changedKeys().hasOnly(['status', 'predictedWinner', 'odds']);
-      allow delete: if false;
+      allow create, update, delete: if false;
     }
 
     // Banco da gioco: configurazione in sola lettura per i client.

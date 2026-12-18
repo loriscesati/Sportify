@@ -22,6 +22,12 @@ export async function fetchPlayer(uid: string): Promise<Player> {
   return { ...(snap.data() ?? {}), id: snap.id } as Player
 }
 
+/** Nome visualizzato compatto: "Mario R.". */
+export function shortName(p: Player): string {
+  const c = p.cognome?.trim()
+  return c ? `${p.nome} ${c.charAt(0).toUpperCase()}.` : p.nome
+}
+
 /**
  * Tutti i giocatori, ordinati per cognome.
  * Usato dalle classifiche e dal selettore partecipanti.

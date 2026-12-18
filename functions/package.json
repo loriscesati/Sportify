@@ -1,0 +1,22 @@
+{
+  "name": "sportify-functions",
+  "private": true,
+  "type": "module",
+  "description": "Cloud Functions di Sportify: piazzare scommesse (quote server-side, addebito atomico delle lire) e liquidarle dopo le partite.",
+  "main": "dist/functions/src/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "deploy": "firebase deploy --only functions"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}
