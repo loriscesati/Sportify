@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/authContext'
+import { useConfirmFlash } from '../hooks/useConfirmFlash'
+import AnimatedNumber from '../components/AnimatedNumber'
 import { fetchAllPlayers, shortName } from '../lib/players'
 import { fetchSports } from '../lib/sports'
 import { loadOddsContext, placeBet } from '../lib/bets'
@@ -37,6 +39,7 @@ export default function BettingPage() {
     potentialWin: number
     lireBalance: number
   } | null>(null)
+  const { confirmed, flash } = useConfirmFlash()
 
   const sport = useMemo(() => sports.find((s) => s.id === sportId), [sports, sportId])
   const balance = player?.lire ?? 0
@@ -143,12 +146,16 @@ export default function BettingPage() {
         predictedWinner: predictedWinner as 'Team1' | 'Team2',
         betAmount: amountNum,
       })
-      setPlaced({
-        odds: predictedWinner === 'Team1' ? res.odds.team1 : res.odds.team2,
-        potentialWin: res.potentialWin,
-        lireBalance: res.lireBalance,
-      })
       await refreshPlayer()
+      // Flash di conferma sul bottone, poi vista "scommessa piazzata".
+      flash()
+      setTimeout(() => {
+        setPlaced({
+          odds: predictedWinner === 'Team1' ? res.odds.team1 : res.odds.team2,
+          potentialWin: res.potentialWin,
+          lireBalance: res.lireBalance,
+        })
+      }, 650)
     } catch (err) {
       setError(fnErrorMessage(err))
     } finally {
@@ -196,7 +203,7 @@ export default function BettingPage() {
     <main className="page">
       <h1>Scommesse</h1>
       <p className="muted small left">
-        Saldo: <strong>{balance.toLocaleString('it-IT')} lire</strong> ·{' '}
+        Saldo: <strong><AnimatedNumber value={balance} /> lire</strong> ·{' '}
         <Link to="/mie-scommesse">le mie scommesse</Link>
       </p>
       <p className="muted small left">
@@ -337,8 +344,11 @@ export default function BettingPage() {
           </>
         )}
 
-        <button className="btn primary" disabled={!canSubmit || saving}>
-          {saving ? 'Piazzata…' : 'Piazza scommessa'}
+        <button
+          className={`btn primary${confirmed ? ' confirmed' : ''}`}
+          disabled={!canSubmit || saving || confirmed}
+        >
+          {saving ? 'Piazzata…' : confirmed ? '✓ Piazzata' : 'Piazza scommessa'}
         </button>
       </form>
     </main>

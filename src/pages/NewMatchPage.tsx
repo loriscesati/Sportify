@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/authContext'
+import { useConfirmFlash } from '../hooks/useConfirmFlash'
 import { fetchAllPlayers } from '../lib/players'
 import { recordMatch } from '../lib/matches'
 import { fetchSports } from '../lib/sports'
 import { dataErrorMessage } from '../lib/errors'
+import ConfettiBurst from '../components/ConfettiBurst'
+import AnimatedNumber from '../components/AnimatedNumber'
 import type { MatchResult } from '../lib/match-elo'
 import {
   ELO_TYPE_LABEL,
@@ -16,6 +19,8 @@ import {
 type Summary = {
   eloChanges: Record<string, number>
   sportName: string
+  /** Il delta ELO dell'utente loggato è positivo → ha vinto (coriandoli). */
+  iWon: boolean
 } | null
 
 /** Pagina "Nuova partita": sport → partecipanti → risultato. */
@@ -34,6 +39,7 @@ export default function NewMatchPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [summary, setSummary] = useState<Summary>(null)
+  const { confirmed, flash } = useConfirmFlash()
 
   const sport = useMemo(
     () => sports.find((s) => s.id === sportId),
@@ -87,7 +93,15 @@ export default function NewMatchPage() {
         ? { kind: 'scores', scores: scores.map((s) => Math.trunc(Number(s))) }
         : { kind: 'winner', winnerIndex: winnerIdx as number }
       const outcome = await recordMatch({ sport, playerIds: selected, result }, user.uid)
-      setSummary({ eloChanges: outcome.eloChanges, sportName: sport.name })
+      // Flash di conferma sul bottone, poi vista riepilogo.
+      flash()
+      setTimeout(() => {
+        setSummary({
+          eloChanges: outcome.eloChanges,
+          sportName: sport.name,
+          iWon: (outcome.eloChanges[user.uid] ?? 0) > 0,
+        })
+      }, 650)
     } catch (err) {
       setError(dataErrorMessage(err))
     } finally {
@@ -98,6 +112,7 @@ export default function NewMatchPage() {
   if (summary) {
     return (
       <main className="page">
+        {summary.iWon && <ConfettiBurst />}
         <h1>Partita registrata 🎉</h1>
         <p className="muted">{summary.sportName}</p>
         <ul className="list">
@@ -109,9 +124,11 @@ export default function NewMatchPage() {
                 <span className="list-title">
                   {p ? `${p.nome} ${p.cognome}` : id}
                 </span>
-                <span className={d > 0 ? 'elo-up' : d < 0 ? 'elo-down' : 'muted'}>
-                  {d > 0 ? `+${d}` : d}
-                </span>
+                <AnimatedNumber
+                  className={d > 0 ? 'elo-up' : d < 0 ? 'elo-down' : 'muted'}
+                  value={d}
+                  signed
+                />
               </li>
             )
           })}
@@ -251,8 +268,11 @@ export default function NewMatchPage() {
           </>
         )}
 
-        <button className="btn primary" disabled={!canSubmit || saving}>
-          {saving ? 'Registrazione…' : 'Registra partita'}
+        <button
+          className={`btn primary${confirmed ? ' confirmed' : ''}`}
+          disabled={!canSubmit || saving || confirmed}
+        >
+          {saving ? 'Registrazione…' : confirmed ? '✓ Registrata' : 'Registra partita'}
         </button>
       </form>
     </main>

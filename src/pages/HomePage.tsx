@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/authContext'
+import ThemeToggle from '../components/ThemeToggle'
+import AnimatedNumber from '../components/AnimatedNumber'
 
 /** Home: profilo del giocatore loggato + scorciatoie. */
 export default function HomePage() {
@@ -7,6 +9,7 @@ export default function HomePage() {
 
   return (
     <main className="home-page">
+      <ThemeToggle />
       <h1 className="logo">
         Sport<span className="accent">ify</span>
       </h1>
@@ -16,7 +19,8 @@ export default function HomePage() {
             Ciao, {player.nome} {player.cognome}!
           </h2>
           <p className="lire">
-            {player.lire.toLocaleString('it-IT')} <span className="lira-symbol">£</span>
+            <AnimatedNumber value={player.lire} />{' '}
+            <span className="lira-symbol">£</span>
           </p>
           <p className="muted">
             ELO generale: {player.general_elo} · Partite giocate:{' '}

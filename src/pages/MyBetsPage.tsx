@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/authContext'
+import AnimatedNumber from '../components/AnimatedNumber'
 import { fetchMyBets, type Bet } from '../lib/bets'
 import { dataErrorMessage } from '../lib/errors'
 
@@ -35,7 +36,7 @@ export default function MyBetsPage() {
     <main className="page">
       <h1>Le mie scommesse</h1>
       <p className="muted small left">
-        Saldo: <strong>{(player?.lire ?? 0).toLocaleString('it-IT')} lire</strong> ·{' '}
+        Saldo: <strong><AnimatedNumber value={player?.lire ?? 0} /> lire</strong> ·{' '}
         <Link to="/scommesse">nuova scommessa</Link>
       </p>
       {error && <p className="error">{error}</p>}

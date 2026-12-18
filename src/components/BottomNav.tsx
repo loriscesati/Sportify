@@ -1,4 +1,5 @@
-import { NavLink } from 'react-router-dom'
+import { type CSSProperties } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
 
 const tabs = [
   { to: '/', label: 'Profilo', icon: '🏠', end: true },
@@ -9,10 +10,25 @@ const tabs = [
   { to: '/classifiche', label: 'Classifiche', icon: '🏆' },
 ]
 
-/** Barra di navigazione in basso (stile app mobile, per la PWA). */
+/** Barra di navigazione in basso (stile app mobile, per la PWA).
+ *  Dietro le tab scorre una pillola (span assoluto) che si trasla
+ *  sull'indice attivo; l'indice viaggia come variabile CSS e
+ *  l'animazione (ease-spring) sta in `.nav-pill`. */
 export default function BottomNav() {
+  const { pathname } = useLocation()
+  const activeIndex = Math.max(
+    tabs.findIndex((t) =>
+      t.end ? pathname === t.to : pathname.startsWith(t.to),
+    ),
+    0,
+  )
+
   return (
-    <nav className="bottom-nav">
+    <nav
+      className="bottom-nav"
+      style={{ '--nav-active': activeIndex } as CSSProperties}
+    >
+      <span className="nav-pill" aria-hidden />
       {tabs.map((t) => (
         <NavLink
           key={t.to}

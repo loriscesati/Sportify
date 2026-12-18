@@ -11,6 +11,15 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Sportify</title>
+    <script>
+      // Anti-FOUC: applica il tema salvato (o di sistema) prima del paint.
+      try {
+        var t = localStorage.getItem('sportify:theme');
+        if (t !== 'light' &amp;&amp; t !== 'dark')
+          t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../context/authContext'
+import { useConfirmFlash } from '../hooks/useConfirmFlash'
 import { createSport, fetchSports } from '../lib/sports'
 import { dataErrorMessage } from '../lib/errors'
 import {
@@ -17,6 +18,7 @@ export default function SportsPage() {
   const [sports, setSports] = useState<Sport[] | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const { confirmed, flash } = useConfirmFlash()
 
   const [name, setName] = useState('')
   const [eloType, setEloType] = useState<EloType>('oneVsOne')
@@ -46,6 +48,7 @@ export default function SportsPage() {
       await createSport({ name: name.trim(), eloType, scoreType, creatorUid: user!.uid })
       setName('')
       setSports(await fetchSports())
+      flash()
     } catch (err) {
       setError(dataErrorMessage(err))
     } finally {
@@ -95,8 +98,15 @@ export default function SportsPage() {
               ))}
             </select>
           </label>
-          <button className="btn primary" disabled={saving || !name.trim()}>
-            {saving ? 'Salvataggio…' : 'Crea sport'}
+          <button
+            className={`btn primary${confirmed ? ' confirmed' : ''}`}
+            disabled={saving || !name.trim()}
+          >
+            {saving
+              ? 'Salvataggio…'
+              : confirmed
+                ? '✓ Sport creato'
+                : 'Crea sport'}
           </button>
         </form>
       </div>

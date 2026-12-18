@@ -16,6 +16,7 @@
 | C — Indurimento e sicurezza residua | ✅ codice `b1c8f6b` (48 unit, 37/37 emulator); deploy rules dopo Fase N |
 | **N — Funzioni su Netlify (addio Blaze)** | ✅ `dfc2b30` (48 unit, 37/37 emulator); deploy con E-ante |
 | D — PWA: icone, offline, collaudo iPhone | ✅ `b71278e` (50 unit, 37/37 emulator); collaudo iPhone: tua azione |
+| G — Motion & polish UI (temi, pill, odometer, confetti) | ✅ (50 unit) |
 | E-ante — Repo GitHub + sito Netlify + dominio Auth | ⏳ prima di N-deploy |
 
 ---
@@ -287,6 +288,47 @@ nessun layout rotto a 375px.
    compare il banner "Sei offline", una scommessa dà errore chiaro.
 4. A 375px: BottomNav a 6 tab senza tagli, form sfruttabili, la tastiera non
    copre i campi.
+
+## Fase G — Motion & polish UI ✅ *(codice + test completati)*
+
+Migliorie UI approvate una a una, mobile-first (desktop UI più avanti):
+
+1. **Temi chiaro/scuro con wipe radiale**: palette dual (`[data-theme]` su
+   `<html>`, variabili semantiche `--bg`/`--surface`/`--text`/…), toggle ☀/🌙
+   in alto a destra in HomePage, transizione `clip-path: circle()` dal punto
+   del tap via View Transitions (fallback istantaneo dove VT non esiste),
+   scelta persistita in localStorage + `prefers-color-scheme`, script
+   anti-FOUC in `index.html`. File: `context/themeContext.ts`,
+   `context/ThemeContext.tsx`, `components/ThemeToggle.tsx`.
+2. **Bottom nav con pill scorrevole**: `--nav-active` (indice da
+   `useLocation`) sposta la pill con `translateX` e micro-squash
+   `--ease-spring` al cambio tab.
+3. **Odometer sui numeri**: `components/AnimatedNumber.tsx` — count-up rAF
+   ~600ms ease-out cubic, formattazione `it-IT`, delta ELO con segno
+   esplicito (+/−), statico se `prefers-reduced-motion`. Applicato a lire
+   (HomePage, BettingPage, MyBetsPage), badge ELO (LeaderboardsPage) e delta
+   ELO del riepilogo partita (NewMatchPage).
+4. **Confetti DIY**: `components/ConfettiBurst.tsx` — canvas ~90 righe,
+   gravità + attrito, palette oro/azzurro/verde/arancio, una tantum nel
+   riepilogo quando l'utente loggato ha vinto (delta ELO > 0). Zero
+   dipendenze (nessun framer-motion, nessun canvas-confetti).
+5. **Bottoni con conferma animata**: `hooks/useConfirmFlash.ts` — dopo un
+   submit riuscito il bottone diventa `✓ …` con `confirm-pop` per 1s; su
+   NewMatch/Betting si vede il flash prima del cambio alla vista riepilogo.
+6. **Fade-in generalizzato**: ogni pagina entra con `fade-in` ease-out
+   (rimontaggio a ogni rotta), card e righe di lista con `fade-up`
+   squash & stretch e stagger a cascata (40ms/riga).
+7. **Token di motion**: `--ease-out`, `--ease-spring`, `--dur-fast/med/slow`
+   in `index.css`; `prefers-reduced-motion` rispettato ovunque (blocco
+   globale + guardie JS su wipe, odometer e confetti).
+
+**Criteri di fatto**: wipe dal toggle, pill che scorre, odometer e confetti
+visibili, nessun layout rotto a 375px, `npm test` verde.
+
+### Verifica
+
+- 50/50 unit, build ok, lint invariato (solo warning pre-esistenti fuori
+  scope). `firebase.ts` non toccato → suite emulator non rieseguita.
 
 ## Fase E — Consegna: GitHub + CI + Netlify
 

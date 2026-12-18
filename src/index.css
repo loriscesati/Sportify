@@ -1,18 +1,51 @@
-/* Tema scuro ispirato alla vecchia app Flutter (AppColors). */
+/* Tema di base: scuro (ispirato alla vecchia app Flutter, AppColors).
+   I token sono semantici: [data-theme="light"] li ridefinisce per il tema
+   chiaro. Il tema è applicato su <html> da ThemeContext (script anti-FOUC
+   in index.html per il primo paint). */
 :root {
-  --black: #1e1e1e;
-  --dark-grey: #2c2c2c;
-  --light-grey: #cccccc;
-  --white: #ffffff;
-  --azure: #007bff;
-  --dark-blue: #0056b3;
+  color-scheme: dark;
+
+  --bg: #1e1e1e;
+  --surface: #2c2c2c;
+  --text: #ffffff;
+  --muted: #cccccc;
+  --border: #444444;
+  --border-strong: #555555;
+  --accent: #007bff;
+  --accent-strong: #0056b3;
+  --on-accent: #ffffff;
   --gold: #ffd700;
   --red: #ff0000;
   --green: #53e89b;
+  --offline-bg: #7a1f1f;
 
-  color-scheme: dark;
+  /* Motion tokens (Fase G). */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 150ms;
+  --dur-med: 250ms;
+  --dur-slow: 400ms;
+
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #f2f3f5;
+  --surface: #ffffff;
+  --text: #1e1e1e;
+  --muted: #5b5f66;
+  --border: #d8dade;
+  --border-strong: #b6bac1;
+  --accent: #0b63ce;
+  --accent-strong: #084a9e;
+  --on-accent: #ffffff;
+  --gold: #8a6a00;
+  --red: #c40000;
+  --green: #0c7a43;
+  --offline-bg: #7a1f1f;
 }
 
 * {
@@ -21,9 +54,35 @@
 
 body {
   margin: 0;
-  background: var(--black);
-  color: var(--white);
+  background: var(--bg);
+  color: var(--text);
   min-height: 100dvh;
+  transition:
+    background-color var(--dur-med) var(--ease-out),
+    color var(--dur-med) var(--ease-out);
+}
+
+/* ── Wipe del cambio tema (View Transitions) ─────────────────────
+   Il cerchio parte dal punto del tap (--wipe-x/y impostate da
+   ThemeContext). Su browser senza startViewTransition il cambio è
+   istantaneo e questo CSS resta inerte. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: theme-wipe 450ms var(--ease-out) both;
+}
+
+@keyframes theme-wipe {
+  from {
+    clip-path: circle(0px at var(--wipe-x, 50%) var(--wipe-y, 50%));
+  }
+  to {
+    clip-path: circle(150vmax at var(--wipe-x, 50%) var(--wipe-y, 50%));
+  }
 }
 
 .auth-page,
@@ -44,11 +103,11 @@ body {
 }
 
 .logo .accent {
-  color: var(--azure);
+  color: var(--accent);
 }
 
 .card {
-  background: var(--dark-grey);
+  background: var(--surface);
   border-radius: 14px;
   padding: 24px 20px;
   width: 100%;
@@ -56,6 +115,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  animation: fade-up var(--dur-slow) var(--ease-out) both;
 }
 
 .card h2 {
@@ -68,46 +128,78 @@ label {
   flex-direction: column;
   gap: 4px;
   font-size: 0.9rem;
-  color: var(--light-grey);
+  color: var(--muted);
 }
 
 input {
-  background: var(--black);
-  border: 1px solid #444;
+  background: var(--bg);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  color: var(--white);
+  color: var(--text);
   padding: 10px 12px;
   font-size: 1rem;
 }
 
 input:focus {
-  outline: 2px solid var(--azure);
+  outline: 2px solid var(--accent);
   border-color: transparent;
 }
 
 .btn {
-  background: var(--dark-grey);
-  border: 1px solid #555;
-  color: var(--white);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
   border-radius: 8px;
   padding: 12px;
   font-size: 1rem;
   cursor: pointer;
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+/* Press: squash (più largo e basso); il rilascio torna su con ease-out,
+   che al rilascio veloce dà la sensazione di elastico. */
+.btn:active:not(:disabled) {
+  transform: scale(1.04, 0.94);
 }
 
 .btn.primary {
-  background: var(--azure);
-  border-color: var(--azure);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
 .btn.primary:active {
-  background: var(--dark-blue);
+  background: var(--accent-strong);
 }
 
 .btn:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+/* Conferma riuscita: check verde con pop (classe .confirmed gestita dalle
+   pagine dopo un submit andato a buon fine). */
+.btn.confirmed {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--on-accent);
+  animation: confirm-pop 350ms var(--ease-spring) both;
+}
+
+@keyframes confirm-pop {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08, 0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .error {
@@ -117,7 +209,7 @@ input:focus {
 }
 
 .muted {
-  color: var(--light-grey);
+  color: var(--muted);
   font-size: 0.85rem;
   margin: 0;
   text-align: center;
@@ -128,7 +220,7 @@ input:focus {
 }
 
 a {
-  color: var(--azure);
+  color: var(--accent);
 }
 
 .lire {
@@ -152,6 +244,7 @@ a {
 
 /* HomePage dentro la shell: non serve tutto lo schermo. */
 .app-shell .home-page {
+  position: relative; /* ancora per il .theme-toggle */
   min-height: calc(100dvh - 64px - env(safe-area-inset-bottom));
   justify-content: flex-start;
   padding-top: 48px;
@@ -164,6 +257,9 @@ a {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  /* Fade-in generalizzato a ogni cambio rotta: le pagine si
+     rimontano, così il fade-in riparte a ogni navigazione. */
+  animation: fade-in var(--dur-med) var(--ease-out) both;
 }
 
 .page h1 {
@@ -183,10 +279,27 @@ a {
   left: 0;
   right: 0;
   display: flex;
-  background: var(--dark-grey);
-  border-top: 1px solid #444;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
   padding-bottom: env(safe-area-inset-bottom);
   z-index: 10;
+}
+
+/* Pillola scorrevole dietro la tab attiva: larga 1/6 della barra e
+   traslata di tanti 100% quante l'indice attivo (--nav-active, impostata
+   da BottomNav). L'ease-spring dà il micro-squash durante lo scatto. */
+.nav-pill {
+  position: absolute;
+  top: 4px;
+  bottom: calc(4px + env(safe-area-inset-bottom));
+  left: 0;
+  width: calc(100% / 6);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  transform: translateX(calc(var(--nav-active, 0) * 100%));
+  transition: transform var(--dur-med) var(--ease-spring);
+  will-change: transform;
+  pointer-events: none;
 }
 
 .nav-item {
@@ -197,9 +310,16 @@ a {
   align-items: center;
   gap: 2px;
   padding: 8px 0;
-  color: var(--light-grey);
+  color: var(--muted);
   text-decoration: none;
   font-size: 0.62rem;
+  position: relative;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.nav-item:active {
+  transform: scale(0.92, 0.9);
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 
 .nav-label {
@@ -210,7 +330,7 @@ a {
 }
 
 .nav-item.active {
-  color: var(--azure);
+  color: var(--accent);
 }
 
 .nav-icon {
@@ -228,7 +348,7 @@ a {
 }
 
 .list-row {
-  background: var(--dark-grey);
+  background: var(--surface);
   border-radius: 10px;
   padding: 12px 14px;
   display: flex;
@@ -236,6 +356,39 @@ a {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  animation: fade-up var(--dur-slow) var(--ease-out) both;
+}
+
+/* Stagger d'ingresso sulle liste (fade-in a cascata). */
+.list > :nth-child(2) {
+  animation-delay: 40ms;
+}
+.list > :nth-child(3) {
+  animation-delay: 80ms;
+}
+.list > :nth-child(4) {
+  animation-delay: 120ms;
+}
+.list > :nth-child(5) {
+  animation-delay: 160ms;
+}
+.list > :nth-child(6) {
+  animation-delay: 200ms;
+}
+.list > :nth-child(7) {
+  animation-delay: 240ms;
+}
+.list > :nth-child(8) {
+  animation-delay: 280ms;
+}
+.list > :nth-child(9) {
+  animation-delay: 320ms;
+}
+.list > :nth-child(10) {
+  animation-delay: 360ms;
+}
+.list > :nth-child(n + 11) {
+  animation-delay: 400ms;
 }
 
 .list-title {
@@ -249,16 +402,16 @@ a {
 }
 
 .badge {
-  background: var(--black);
-  border: 1px solid #444;
+  background: var(--bg);
+  border: 1px solid var(--border);
   border-radius: 999px;
   padding: 2px 10px;
   font-size: 0.75rem;
-  color: var(--light-grey);
+  color: var(--muted);
 }
 
 .muted-badge {
-  border-color: #3a3a3a;
+  border-color: var(--border);
 }
 
 .elo-badge {
@@ -273,16 +426,16 @@ a {
 }
 
 select {
-  background: var(--black);
-  border: 1px solid #444;
+  background: var(--bg);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  color: var(--white);
+  color: var(--text);
   padding: 10px 12px;
   font-size: 1rem;
 }
 
 select:focus {
-  outline: 2px solid var(--azure);
+  outline: 2px solid var(--accent);
 }
 
 .btn-row {
@@ -298,7 +451,7 @@ select:focus {
 }
 
 .fieldset {
-  border: 1px solid #444;
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 10px 12px 14px;
   margin: 0;
@@ -306,7 +459,7 @@ select:focus {
 
 .fieldset legend {
   font-size: 0.85rem;
-  color: var(--light-grey);
+  color: var(--muted);
   padding: 0 6px;
 }
 
@@ -322,19 +475,27 @@ select:focus {
 }
 
 .chip {
-  background: var(--black);
-  border: 1px solid #555;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
   border-radius: 999px;
-  color: var(--light-grey);
+  color: var(--muted);
   padding: 6px 14px;
   font-size: 0.9rem;
   cursor: pointer;
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.chip:active {
+  transform: scale(0.94, 0.9);
 }
 
 .chip.on {
-  background: var(--azure);
-  border-color: var(--azure);
-  color: var(--white);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -355,7 +516,7 @@ select:focus {
 
 .score-item span {
   flex: 1;
-  color: var(--white);
+  color: var(--text);
   font-size: 0.95rem;
 }
 
@@ -371,7 +532,7 @@ select:focus {
 .score-item.radio input[type='radio'] {
   width: 20px;
   height: 20px;
-  accent-color: var(--azure);
+  accent-color: var(--accent);
 }
 
 /* Delta ELO. */
@@ -412,7 +573,7 @@ select:focus {
 .match-players {
   margin: 0;
   font-size: 0.9rem;
-  color: var(--light-grey);
+  color: var(--muted);
 }
 
 .match-score {
@@ -424,7 +585,7 @@ select:focus {
 .ranking-row .rank-pos {
   width: 34px;
   font-weight: 700;
-  color: var(--light-grey);
+  color: var(--muted);
 }
 
 .rank-1 {
@@ -432,11 +593,11 @@ select:focus {
 }
 
 .rank-2 {
-  color: var(--light-grey);
+  color: var(--muted);
 }
 
 .rank-3 {
-  color: #cd7f32;
+  color: #b06f28;
 }
 
 /* ── PWA (Fase D) ────────────────────────────────────────────── */
@@ -446,8 +607,8 @@ select:focus {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: #7a1f1f;
-  color: var(--white);
+  background: var(--offline-bg);
+  color: #ffffff;
   text-align: center;
   font-size: 0.85rem;
   padding: 8px 16px;
@@ -461,8 +622,8 @@ select:focus {
   right: 16px;
   bottom: calc(72px + env(safe-area-inset-bottom));
   z-index: 15;
-  background: var(--dark-grey);
-  border: 1px solid var(--azure);
+  background: var(--surface);
+  border: 1px solid var(--accent);
   border-radius: 14px;
   padding: 12px 16px;
   display: flex;
@@ -470,6 +631,7 @@ select:focus {
   gap: 10px;
   max-width: 448px;
   margin: 0 auto;
+  animation: fade-up var(--dur-slow) var(--ease-out) both;
 }
 
 .install-prompt p {
@@ -486,4 +648,83 @@ select:focus {
   flex: 1;
   padding: 10px;
   font-size: 0.9rem;
+}
+
+/* ── Motion (Fase G) ─────────────────────────────────────────── */
+
+/* Fade-in "pulito" (solo opacity + traslazione, niente squash): per il
+   contenitore pagina, dove lo scale deformerebbe tutto il layout. */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Fade-in con leggera elasticità verticale (squash & stretch): entra
+   dall'alto schiacciato, si allunga oltre il 100% e assesta. */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scaleY(0.97);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Pulsante tema: bottone tondo in alto a destra in HomePage. */
+.theme-toggle {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 16px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--dur-med) var(--ease-spring);
+}
+
+.theme-toggle:active {
+  transform: scale(0.88) rotate(-20deg);
+}
+
+/* Confetti: canvas full-screen non interattivo sopra tutto. */
+.confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+  z-index: 50;
+}
+
+/* Rispetto per chi riduce le animazioni: il wipe VT è già disattivato
+   in JS, qui fermiamo transizioni/keyframes residue. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

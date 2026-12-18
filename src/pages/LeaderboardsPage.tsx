@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchAllPlayers } from '../lib/players'
+import AnimatedNumber from '../components/AnimatedNumber'
 import { fetchSports } from '../lib/sports'
 import { dataErrorMessage } from '../lib/errors'
 import { DEFAULT_ELO, sportKey, type Player, type Sport, type SportStats } from '../lib/types'
@@ -88,7 +89,7 @@ export default function LeaderboardsPage() {
                   {r.wins}V / {r.games}G
                 </span>
               )}
-              <span className="badge elo-badge">{r.elo}</span>
+              <AnimatedNumber className="badge elo-badge" value={r.elo} />
             </span>
           </li>
         ))}
