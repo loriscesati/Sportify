@@ -10,12 +10,13 @@
 |---|---|
 | 0 — Scaffold, auth, regole base | ✅ `34dd0c1`, `a2efaf7` |
 | 1 — Sport, partite, ELO, classifiche | ✅ `fa155df` |
-| 2 — Scommesse (quote server-side, functions) | ✅ codice `197eea0` — **deploy pendente** |
-| A — Deploy live + verifica end-to-end scommesse | ⏳ bloccata (serve Blaze + login, solo tu) |
+| 2 — Scommesse (quote server-side, functions) | ✅ codice `197eea0` — **sostituite in Fase N** |
+| A — Deploy live + verifica end-to-end scommesse | 🔁 sostituita da C-deploy (vedi sotto) |
 | B — Test automatici su emulator | ✅ `50b311a` `d1ca12d` `b4ad92d` |
-| C — Indurimento e sicurezza residua | ✅ codice + test (48 unit, 37/37 emulator); deploy insieme ad A |
+| C — Indurimento e sicurezza residua | ✅ codice `b1c8f6b` (48 unit, 37/37 emulator); deploy rules dopo Fase N |
+| **N — Funzioni su Netlify (addio Blaze)** | ✅ codice + test verdi (48 unit, 37/37 emulator); deploy con E-ante |
 | D — PWA: icone, offline, collaudo iPhone | ⏳ non iniziata |
-| E — GitHub + CI + Netlify | ⏳ non iniziata |
+| E-ante — Repo GitHub + sito Netlify + dominio Auth | ⏳ prima di N-deploy |
 
 ---
 
@@ -44,15 +45,19 @@ Principi non negoziabili, per costruire senza fretta:
 |---|---|---|---|
 | 1 | Decisione **D1**: partite N-vs-M (vedi in fondo) | ✅ risolta: opzione (a) 1-vs-1 | — |
 | 2 | **Fase C** — indurimento: rules strette (repo), audit read-only, errori client | ✅ codice+test; audit live eseguito | — |
-| 3 | **Fase A** — deploy unico (functions + rules), smoke live, backfill legacy | tu, con i miei comandi | Blaze + login; C consigliata prima |
-| 4 | **Fase D** — PWA: icone, offline, collaudo iPhone | io | nessuna (parzialmente in parallelo ad A) |
-| 5 | **Fase E** — GitHub, CI, Netlify, tag `v1.0.0` | insieme | A e D chiuse |
-| 6 | **Fase F** — backlog post-lancio, a priorità | insieme | lancio |
+| 3 | **Decisione costo**: niente Blaze, niente carta → funzioni su **Netlify** | ✅ risolta (vedi sotto) | — |
+| 4 | **Fase N** — porta `placeBet`/`settleBets` su Netlify Functions, test in-process, client fetch, cancella `functions/` | io | — |
+| 5 | **E-ante** — repo GitHub + sito Netlify + secret `FIREBASE_SERVICE_ACCOUNT` + dominio Auth | tu (comandi da me) | N verde |
+| 6 | **C-deploy** — deploy rules `firebase login --non-interactive` (Spark basta per le rules), smoke live, backfill bet legacy | tu, con i miei comandi | E-ante |
+| 7 | **Fase D** — PWA: icone, offline, collaudo iPhone | io | nessuna (in parallelo) |
+| 8 | Tag `v1.0.0` + **Fase F** backlog | insieme | C-deploy e D chiuse |
 
-Perché C prima di A: **un solo evento di deploy** con rules indurite e
-functions testate, e l'audit verifica l'integrità dei dati *prima* che
-qualcosa cambi sul live. A resta comunque slegata dal resto: se vuoi
-deployare subito si può — costo: un secondo deploy delle rules dopo C.
+Perché N prima del deploy: senza Blaze i callable Cloud Functions non sono
+disponibili; il piano A originale (deploy `functions` su Firebase) è
+morto. Netlify free (125k invocations/mese) copre il fabbisogno e la
+service account JSON funziona come secret anche sul piano Spark di Firebase
+(l'unica cosa che serve `firebase login` è il deploy delle **rules**, che
+su Spark è gratuito e basta).
 
 ---
 
@@ -189,6 +194,47 @@ documentata qui sotto.
 >   senza partita corrispondente: da liquidare a mano dopo il deploy
 >   (registrando la partita), come da piano Fase A.
 
+## Fase N — Funzioni su Netlify (niente Blaze, 0 €/mese) ✅ *(codice+test completati; deploy in E-ante)*
+
+Decisione: **nessun piano Blaze, nessuna carta di credito**. Le logiche
+server-only (scommesse + liquidazione) vivono in **Netlify Functions**
+(`netlify/functions/`), gratis sul piano free (125k invocations/mese).
+
+1. **Porting** di `place-bet.ts` e `settle.ts` in handler Netlify
+   (`POST /.netlify/functions/place-bet`, `.../settle-bets`), logica
+   identica, messaggi italiani identici, errori via HTTP
+   (`400` invalid-argument, `401` unauthenticated, `412` failed-precondition
+   = saldo insufficiente, `500` interno).
+2. **Auth**: ogni handler verifica il token con
+   `admin.auth().verifyIdToken(bearer)`; la service account JSON vive solo
+   come secret Netlify `FIREBASE_SERVICE_ACCOUNT`.
+3. **Logica pura condivisa**: `src/lib/odds.ts` e `src/lib/elo.ts` restano
+   la sola fonte delle quote/ELO (import relativi nei bundle Netlify).
+4. **Client**: `src/lib/bets.ts` passa da `httpsCallable` a `fetch`
+   stesso-origine di (override `VITE_FUNCTIONS_URL` per dev locale);
+   `src/lib/errors.ts` rimappa la forma HTTP mantenendo gli stessi
+   messaggi italiani; `recordMatch` invoca `settle-bets` dopo FASE 2
+   (nessun trigger "match creato" su Netlify → il client chiama;
+   `settleAllPendingBets` è idempotente).
+5. **Test**: gli handler si invocano **in-process** nei test emulator
+   (niente functions emulator); `verifyIdToken` usa l'Auth emulator
+   (firebase-admin rileva `FIREBASE_AUTH_EMULATOR_HOST`, token non
+   firmato, nessuna rete). Suite invariata: 10 place-bet + 13 settlement
+   + 14 rules.
+6. **Cleanup**: cancellata `functions/` (recuperabile dalla history git),
+   `netlify.toml` (build, publish `dist`, SPA redirect), `firebase-admin`
+   da devDependency a dependency, `inspect-live.mts` in `scripts/`.
+
+**Criteri di fatto**: `npm test` verde, `npm run test:emulator` verde
+(stessi 37 test), build di produzione ok, un commit su `main`.
+
+**Dopo N (E-ante, tu)**: crea repo GitHub e sito Netlify, imposta il
+secret `FIREBASE_SERVICE_ACCOUNT`, pusha, aggiungi il dominio Netlify agli
+**authorized domains** di Firebase Auth. Poi **C-deploy**:
+`firebase login --non-interactive` → `firebase deploy --only firestore:rules`
+(su Spark funziona, gratis) → smoke live + backfill bet legacy
+`b3gLmXZHHHHUc8hG4ORS`.
+
 ## Fase D — PWA solida su iPhone
 
 1. Icone reali (placeholder ora), splash icon, `apple-touch-icon`.
@@ -228,15 +274,14 @@ scommesse funzionanti dal dominio Netlify su iPhone.
 ## Ordine consigliato
 
 ```
-D1 ✅ ──> C ✅ ──> A (tu) ──> D ──> E ──> v1.0.0 ──> F (backlog)
-                            (D in parallelo ad A se vuoi accelerare)
+D1 ✅ ──> C ✅ ──> N ✅ ──> E-ante (tu) ──> C-deploy (tu) ──> v1.0.0 ──> F
+                             (D in parallelo, non blocca nulla)
 ```
 
-- B è chiusa e non blocca nulla: gli emulator non richiedono Blaze e i
-  test rendono C e D sicuri da cambiare.
-- C prima di A = un solo evento di deploy e audit dei dati prima che il
-  live cambi. A resta slegata: se preferisci deployare subito, si può —
-  costo: un secondo deploy delle rules dopo C.
+- N è verde in locale (48 unit + 37/37 emulator + build): il deploy live
+  arriva con E-ante/C-deploy.
+- C-deploy usa `firebase login` solo per le **rules** (Spark, gratis);
+  l'audit live (`scripts/audit.mts`) si riesegue dopo, come da Fase C.
 
 ## Decisioni da prendere insieme
 

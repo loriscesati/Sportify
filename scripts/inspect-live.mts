@@ -2,7 +2,7 @@
  * Ispezione read-only dei dati live (progetto incredibapp):
  * crea un utente usa-e-getta, legge `matches` e `banco/stats`,
  * stampa la distribuzione dei campi e pulisce.
- * Uso: npx tsx inspect-live.mts
+ * Uso: npx tsx scripts/inspect-live.mts
  */
 import { initializeApp, deleteApp } from 'firebase/app'
 import {
@@ -13,7 +13,7 @@ import {
   signOut,
 } from 'firebase/auth'
 import { doc, getDoc, getDocs, getFirestore, collection } from 'firebase/firestore'
-import { auth, db } from './src/lib/firebase'
+import { auth, db } from '../src/lib/firebase'
 
 const PASS = 'InspectLive!2026'
 

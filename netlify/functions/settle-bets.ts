@@ -1,5 +1,14 @@
 /**
- * Liquidazione scommesse — porting di `_resolvePendingBets`
+ * Netlify Function `settle-bets` (POST /.netlify/functions/settle-bets):
+ * backfill idempotente delle scommesse pendenti su partite già decise.
+ *
+ * Sostituisce il trigger Firestore `onMatchCreated` (niente Blaze → niente
+ * trigger): il client la invoca subito dopo aver committato una partita
+ * (FASE 2 di `recordMatch`), e siccome `settleAllPendingBets` scansiona tutte
+ * le scommesse `pending` è idempotente e recupera anche il backlog (es. le
+ * scommesse ereditate dalla vecchia app, mai liquidate per il bug `winner`).
+ *
+ * Logica di liquidazione — porting di `_resolvePendingBets`
  * (VecchiaApp/lib/services/player_service.dart) con i fix:
  *
  * 1. Il vincitore si legge da `winnerId` ('Team1' | 'Team2'), mai da
@@ -13,12 +22,11 @@
  *
  * Idempotente: opera solo su scommesse `status == 'pending'` e aggiorna
  * ogni scommessa in una transazione (scommessa + Lire del giocatore +
- * statistiche del banco). Trigger: creazione di una partita; il callable
- * `settleBets` fa backfill delle scommesse pendenti su partite già decise.
+ * statistiche del banco).
  */
 import { FieldValue } from 'firebase-admin/firestore'
-import { logger } from 'firebase-functions'
-import { db } from './admin.js'
+import { db } from './lib/admin.js'
+import { fail, ok, requireUid, type FnEvent, type FnResponse } from './lib/http.js'
 
 interface BetDoc {
   playerId?: string
@@ -124,41 +132,12 @@ async function settleBetAgainstMatch(betId: string, bet: BetDoc, match: MatchDoc
 }
 
 /**
- * Trigger: appena nasce una partita, liquidia le scommesse pendenti sullo
- * stesso sport le cui squadre corrispondono (anche invertite). Le partite
- * terminate in pareggio (`winnerId === ''`) non liquidano nulla.
+ * Backfill: per ogni scommessa `pending` cerca la partita più recente già
+ * decisa con le stesse squadre e la liquidazione. Utile per le scommesse
+ * ereditate dalla vecchia app (mai liquidate per il bug `winner`) e in
+ * sostituzione del trigger `onMatchCreated` rimosso.
  */
-export async function settleMatchOnCreate(matchId: string): Promise<void> {
-  const matchSnap = await db.doc(`matches/${matchId}`).get()
-  if (!matchSnap.exists) return
-  const match = matchSnap.data() as MatchDoc
-  if (match.winnerId !== 'Team1' && match.winnerId !== 'Team2') {
-    logger.info('settleMatchOnCreate:pareggio, nessuna liquidazione', { matchId })
-    return
-  }
-  if (typeof match.sport !== 'string') return
-
-  const betsSnap = await db.collection('bets').where('status', '==', 'pending').where('sport', '==', match.sport).get()
-  for (const betDoc of betsSnap.docs) {
-    const bet = betDoc.data() as BetDoc
-    if (!orientation(bet, match)) continue
-    try {
-      const outcome = await settleBetAgainstMatch(betDoc.id, bet, match)
-      logger.info('scommessa liquidata', { betId: betDoc.id, outcome })
-    } catch (err) {
-      // Un errore su una scommessa non blocca le altre (come nella vecchia app).
-      // NB: JSON.stringify(Error) === '{}' → serializziamo message/stack esplicitamente.
-      logger.error('errore liquidazione', { betId: betDoc.id, ...serializeError(err) })
-    }
-  }
-}
-
-/**
- * Callable di backfill: per ogni scommessa `pending` cerca la partita più
- * recente già decisa con le stesse squadre e la liquidazione. Utile per le
- * scommesse ereditate dalla vecchia app (mai liquidate per il bug `winner`).
- */
-export async function settleAllPendingBets(): Promise<{ settled: number; skipped: number }> {
+async function settleAllPendingBets(): Promise<{ settled: number; skipped: number }> {
   const betsSnap = await db.collection('bets').where('status', '==', 'pending').get()
   const matchesBySport = new Map<string, MatchDoc[]>()
   let settled = 0
@@ -187,15 +166,27 @@ export async function settleAllPendingBets(): Promise<{ settled: number; skipped
     }
     try {
       // Ritorna undefined se la transazione è stata un no-op (es. scommessa
-      // già liquidata da un trigger concorrente): in quel caso NON conta come
+      // già liquidata da una passata concorrente): in quel caso NON conta come
       // risolta da questa passata.
       const outcome = await settleBetAgainstMatch(betDoc.id, bet, match)
       if (outcome) settled++
       else skipped++
     } catch (err) {
       skipped++
-      logger.error('errore liquidazione backfill', { betId: betDoc.id, ...serializeError(err) })
+      console.error('errore liquidazione backfill', { betId: betDoc.id, ...serializeError(err) })
     }
   }
   return { settled, skipped }
+}
+
+export default async function handler(event: FnEvent): Promise<FnResponse> {
+  try {
+    // Backfill idempotente: richiede autenticazione (evita abusi anonimi).
+    const uid = await requireUid(event)
+    const result = await settleAllPendingBets()
+    console.info('settleBets', { uid, ...result })
+    return ok(result)
+  } catch (err) {
+    return fail(err)
+  }
 }

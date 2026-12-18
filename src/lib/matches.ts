@@ -42,6 +42,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore'
 import { db } from './firebase'
+import { callFn } from './fn'
 import { shortName } from './players'
 import { sportElo } from './elo'
 import { computeEloChanges, topScoreIndices, type MatchResult } from './match-elo'
@@ -238,6 +239,15 @@ export async function recordMatch(
         last_match_id: matchRef.id,
       })
     }
+  })
+
+  // ---- liquidazione scommesse (sostituisce il trigger onMatchCreated) ----
+  // La Netlify Function scansiona le scommesse `pending` dello sport e le
+  // liquidata sulle partite già committate (idempotente). Best-effort: un
+  // errore qui NON deve fallire la registrazione della partita — il backlog
+  // viene recuperato dalla prossima partita o da un invoke manuale.
+  callFn('settle-bets', {}).catch((err) => {
+    console.error('settle-bets fallita (il backlog resterà pendente)', err)
   })
 
   return { matchId: matchRef.id, eloChanges: deltas }

@@ -4,7 +4,7 @@ import { useAuth } from '../context/authContext'
 import { fetchAllPlayers, shortName } from '../lib/players'
 import { fetchSports } from '../lib/sports'
 import { loadOddsContext, placeBet } from '../lib/bets'
-import { callableErrorMessage } from '../lib/errors'
+import { fnErrorMessage } from '../lib/errors'
 import type { OddsResult } from '../lib/odds'
 import type { Player, Sport } from '../lib/types'
 
@@ -152,7 +152,7 @@ export default function BettingPage() {
       })
       await refreshPlayer()
     } catch (err) {
-      setError(callableErrorMessage(err))
+      setError(fnErrorMessage(err))
     } finally {
       setSaving(false)
     }

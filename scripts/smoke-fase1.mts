@@ -7,7 +7,7 @@
  * `players` né `matches`: alla fine lo script stampa gli ID dei documenti
  * di test da rimuovere manualmente dalla Console.
  *
- * Uso: npx tsx smoke-fase1.mts
+ * Uso: npx tsx scripts/smoke-fase1.mts
  */
 import { initializeApp, deleteApp } from 'firebase/app'
 import {
@@ -25,9 +25,9 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { signInWithEmailAndPassword as signIn, signOut } from 'firebase/auth'
-import { auth, db } from './src/lib/firebase'
-import { createSport, fetchSports } from './src/lib/sports'
-import { recordMatch, fetchMatches } from './src/lib/matches'
+import { auth, db } from '../src/lib/firebase'
+import { createSport, fetchSports } from '../src/lib/sports'
+import { recordMatch, fetchMatches } from '../src/lib/matches'
 
 const PASS = 'SmokeFase1!2026'
 const SPORT_NAME = 'Smoke Sport Test F1'

@@ -1,7 +1,7 @@
 /**
  * Scommesse (Fase 2).
  *
- * Le scommesse si PIAZZANO solo via callable `placeBet` (le regole
+ * Le scommesse si PIAZZANO solo via Netlify Function `place-bet` (le regole
  * Firestore bloccano le scritture client su `bets` e `players.lire`).
  * Il client ricalcola le quote in ANTICIPATA con lo stesso modulo puro
  * (`odds.ts`) usato dalla function: l'anteprima è solo indicativa, la
@@ -17,8 +17,8 @@ import {
   query,
   where,
 } from 'firebase/firestore'
-import { httpsCallable } from 'firebase/functions'
-import { db, functions } from './firebase'
+import { db } from './firebase'
+import { callFn } from './fn'
 import { computeOdds, normalizeOddsConfig, type OddsMatch } from './odds'
 import { sportKey, type Player, type Sport } from './types'
 
@@ -43,7 +43,7 @@ export interface Bet {
   settledAt?: { toDate?: () => Date }
 }
 
-/** Esito del callable `placeBet`. */
+/** Esito della function `place-bet`. */
 export interface PlaceBetResult {
   betId: string
   odds: { team1: number; team2: number }
@@ -59,21 +59,15 @@ export interface PlaceBetInput {
   betAmount: number
 }
 
-const placeBetFn = httpsCallable<
-  { sport: string; team1: string[]; team2: string[]; predictedWinner: 'Team1' | 'Team2'; betAmount: number },
-  PlaceBetResult
->(functions, 'placeBet')
-
 /** Piazza la scommessa (ricalcolo quote + addebito atomico lato server). */
 export async function placeBet(input: PlaceBetInput): Promise<PlaceBetResult> {
-  const res = await placeBetFn({
+  return callFn<PlaceBetResult>('place-bet', {
     sport: sportKey(input.sport.name),
     team1: input.team1,
     team2: input.team2,
     predictedWinner: input.predictedWinner,
     betAmount: input.betAmount,
   })
-  return res.data
 }
 
 function mapBet(d: { id: string; data: () => Record<string, unknown> }): Bet {
@@ -115,7 +109,7 @@ export async function fetchRecentBets(max = 50): Promise<Bet[]> {
 }
 
 // ---------------------------------------------------------------------------
-// Anteprima quote (client-side, stesso modulo puro delle Cloud Functions)
+// Anteprima quote (client-side, stesso modulo puro della Netlify Function)
 // ---------------------------------------------------------------------------
 
 /**

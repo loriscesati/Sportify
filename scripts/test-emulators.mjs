@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * Test di integrazione Sportify sugli emulator Firebase (Fase B roadmap).
+ * Test di integrazione Sportify sugli emulator Firebase (Fase N roadmap).
  *
- * 1. compila le Cloud Functions (functions/dist deve essere aggiornato)
- * 2. avvia auth + firestore + functions con `firebase emulators:exec`
- * 3. dentro la suite, vitest lancia i test in src/lib/emulator/
- *    (config vitest.emulator.config.ts, sequenziali)
+ * 1. avvia auth + firestore con `firebase emulators:exec`
+ * 2. dentro la suite, vitest lancia i test in src/lib/emulator/
+ *    (config vitest.emulator.config.ts, sequenziali). Le Netlify Functions
+ *    NON hanno più un emulator dedicato: i test invocano gli handler
+ *    IN-PROCESS (src/lib/emulator/helpers.ts → callFunction).
  *
  * Java: usa il JRE portatile installato in ~/.local/share/sportify-tools
  * (override con SPORTIFY_JAVA_HOME). Le porte sono fissate in firebase.json
- * (auth 9099, firestore 8080, functions 5001) e i test ci si appoggiano.
+ * (auth 9099, firestore 8080) e i test ci si appoggiano.
  */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -57,15 +58,8 @@ const env = {
   VITE_EMULATORS: 'true',
 }
 
-console.log('→ Build functions…')
-let code = await run('npm', ['run', 'build'], { cwd: join(ROOT, 'functions'), env })
-if (code !== 0) {
-  console.error('Build functions fallita.')
-  process.exit(code)
-}
-
-console.log('→ Emulator (auth, firestore, functions) + vitest…')
-code = await run(
+console.log('→ Emulator (auth, firestore) + vitest…')
+const code = await run(
   'npx',
   [
     'firebase',
@@ -73,7 +67,7 @@ code = await run(
     '--project',
     PROJECT,
     '--only',
-    'auth,firestore,functions',
+    'auth,firestore',
     'vitest run --config vitest.emulator.config.ts',
   ],
   { env },

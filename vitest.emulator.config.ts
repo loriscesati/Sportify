@@ -5,8 +5,8 @@ import { defineConfig } from 'vitest/config'
  * (`npm run test:emulator` → scripts/test-emulators.mjs avvia la suite e
  * lancia vitest con questa config).
  *
- * Sequentiali e single-fork: condividono lo stesso stato Firestore dell'
- * emulator e alcuni test dipendono dall'ordine (trigger asincroni, banco).
+ * Sequentiali su un singolo worker: condividono lo stesso stato Firestore
+ * dell'emulator e alcuni test dipendono dall'ordine (banco, backlog).
  */
 export default defineConfig({
   test: {
@@ -18,7 +18,9 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 120_000,
     pool: 'forks',
-    poolOptions: { forks: { singleFork: true } },
+    // In Vitest ≥4 `fileParallelism: false` forza `maxWorkers` a 1 (singolo
+    // worker, file in sequenza): sostituisce il vecchio
+    // `poolOptions.forks.singleFork`, rimosso (deprecato e ignorato).
     fileParallelism: false,
   },
 })

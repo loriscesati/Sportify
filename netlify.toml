@@ -1,0 +1,13 @@
+# Netlify: build della PWA + Functions (sostituiscono le Cloud Functions).
+# Piano gratuito (Spark):.functions incluse fino a 125k invocazioni/mese.
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+# SPA: tutte le route servono index.html.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

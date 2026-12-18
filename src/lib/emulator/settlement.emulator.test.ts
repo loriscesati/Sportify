@@ -1,15 +1,17 @@
 /**
  * Test di integrazione della liquidazione scommesse sugli emulator:
- * trigger `onMatchCreated` (dritto/invertito/pareggio/squadre multi-uid),
- * payout e statistiche del banco, idempotenza e backfill `settleBets`.
+ * la Netlify Function `settle-bets` (invocata in-process dai test, come
+ * fa il client dopo aver registrato una partita) liquidata le scommesse
+ * pendenti su partite già decise — dritto/invertito/pareggio/squadre
+ * diverse — più payout e statistiche del banco, idempotenza e backfill.
  *
  * Le scommesse vengono seminate direttamente (come quelle ereditate dalla
- * vecchia app), poi si crea la partita per innescare il trigger.
+ * vecchia app), poi si crea la partita e si invoca la liquidazione:
+ * niente più trigger asincroni, quindi nessun polling né sleep.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   adminDb,
-  awaitFlush,
   callFunction,
   createTestUser,
   getDoc,
@@ -35,6 +37,11 @@ interface BancoDoc {
   MediaGuadagno?: number
   ScommesseVinte?: number
   ScommessePerse?: number
+}
+
+interface SettleResult {
+  settled: number
+  skipped: number
 }
 
 const SPORT = 'briscola'
@@ -78,23 +85,14 @@ async function betStatus(betId: string): Promise<string | undefined> {
   return (await getDoc<BetDoc>(`bets/${betId}`))?.status
 }
 
-/** Attende (polling) che lo stato della scommessa cambi — il trigger è async. */
-async function waitForStatus(betId: string, expected: string): Promise<void> {
-  const start = Date.now()
-  for (;;) {
-    const status = await betStatus(betId)
-    if (status === expected) return
-    if (status !== 'pending' && status !== undefined) {
-      throw new Error(`stato inatteso per bet ${betId}: ${status} (atteso ${expected})`)
-    }
-    if (Date.now() - start > 20_000) {
-      throw new Error(`timeout: bet ${betId} non liquidata (${expected})`)
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
+/** Invoca `settle-bets` autenticato e ne pretende il successo. */
+async function settle(bettor: TestUser): Promise<SettleResult> {
+  const res = await callFunction<SettleResult>('settleBets', {}, bettor.idToken)
+  expect(res.ok, res.message).toBe(true)
+  return res.result!
 }
 
-describe('trigger onMatchCreated — liquidazione alla creazione partita', () => {
+describe('settle-bets — liquidazione alla creazione partita', () => {
   it('vittoria dritta: payout accreditato al scommettitore e banco aggiornato', async () => {
     const bettor = await createTestUser()
     const a = await createTestUser()
@@ -110,7 +108,9 @@ describe('trigger onMatchCreated — liquidazione alla creazione partita', () =>
     // Partita con team1 nell'ORDINE INVERTITO (uguaglianza come insieme)
     await seedMatch({ sport: SPORT, team1: [b.uid, a.uid], team2: [c.uid, d.uid], winnerId: 'Team1' })
 
-    await waitForStatus(betId, 'won')
+    const res = await settle(bettor)
+    expect(res.settled).toBe(1)
+    expect(res.skipped).toBe(0)
 
     const player = await getDoc<{ lire: number }>(`players/${bettor.uid}`)
     expect(player!.lire).toBe(bettor.lire + 200) // floor(100 · 2)
@@ -140,7 +140,9 @@ describe('trigger onMatchCreated — liquidazione alla creazione partita', () =>
     // cioè il Team2 della bet (predizione 'Team2') → la bet VINCE.
     await seedMatch({ sport: SPORT, team1: [b.uid], team2: [a.uid], winnerId: 'Team1' })
 
-    await waitForStatus(betId, 'won')
+    const res = await settle(bettor)
+    expect(res.settled).toBe(1)
+    expect(await betStatus(betId)).toBe('won')
     const player = await getDoc<{ lire: number }>(`players/${bettor.uid}`)
     expect(player!.lire).toBe(bettor.lire + 200)
   })
@@ -157,7 +159,9 @@ describe('trigger onMatchCreated — liquidazione alla creazione partita', () =>
 
     await seedMatch({ sport: SPORT, team1: [a.uid], team2: [b.uid], winnerId: 'Team2' })
 
-    await waitForStatus(betId, 'lost')
+    const res = await settle(bettor)
+    expect(res.settled).toBe(1)
+    expect(await betStatus(betId)).toBe('lost')
     const player = await getDoc<{ lire: number }>(`players/${bettor.uid}`)
     expect(player!.lire).toBe(bettor.lire) // la scommessa era già stata addebitata
     const banco = await getDoc<BancoDoc>('banco/stats')
@@ -167,7 +171,7 @@ describe('trigger onMatchCreated — liquidazione alla creazione partita', () =>
     expect(banco!.ScommesseVinte).toBe(0)
   })
 
-  it('partito in pareggio (winnerId ""): la scommessa resta pending', async () => {
+  it('partita in pareggio (winnerId ""): la scommessa resta pending', async () => {
     const bettor = await createTestUser()
     const a = await createTestUser()
     const b = await createTestUser()
@@ -179,8 +183,10 @@ describe('trigger onMatchCreated — liquidazione alla creazione partita', () =>
 
     await seedMatch({ sport: SPORT, team1: [a.uid], team2: [b.uid], winnerId: '' })
 
-    // Il trigger scatta subito: aspettiamoci che NON succeda nulla.
-    await new Promise((r) => setTimeout(r, 3_000))
+    // La partita non è decisa: la liquidazione non deve toccare la bet.
+    const res = await settle(bettor)
+    expect(res.settled).toBe(0)
+    expect(res.skipped).toBe(1)
     expect(await betStatus(betId)).toBe('pending')
     const banco = await getDoc<BancoDoc>('banco/stats')
     expect(banco).toBeNull()
@@ -195,7 +201,9 @@ describe('trigger onMatchCreated — liquidazione alla creazione partita', () =>
 
     await seedMatch({ sport: SPORT, team1: [a.uid], team2: [estraneo.uid], winnerId: 'Team1' })
 
-    await new Promise((r) => setTimeout(r, 3_000))
+    const res = await settle(bettor)
+    expect(res.settled).toBe(0)
+    expect(res.skipped).toBe(1)
     expect(await betStatus(betId)).toBe('pending')
   })
 })
@@ -207,7 +215,6 @@ describe('backfill settleBets', () => {
     const a = await createTestUser()
     const b = await createTestUser()
     await seedMatch({ sport: SPORT, team1: [a.uid], team2: [b.uid], winnerId: 'Team1' })
-    await awaitFlush()
     const betId = await seedPendingBet(bettor, { team1: [a.uid], team2: [b.uid], predictedWinner: 'Team1' })
 
     const res = await callFunction<{ settled: number }>('settleBets', {})
@@ -223,14 +230,13 @@ describe('backfill settleBets', () => {
     const bettor = await createTestUser()
     const a = await createTestUser()
     const b = await createTestUser()
-    // Partita già disputata PRIMA della scommessa. Attenzione: il trigger
-    // onMatchCreated è asincrono — senza flush potrebbe vedere la scommessa
-    // seminata dopo e liquidarla lui stesso, svuotando il lavoro del backfill.
+    // Caso backfill: la partita è già stata disputata PRIMA della scommessa
+    // (es. scommesse ereditate dalla vecchia app, mai liquidate per il bug
+    // del campo `winner`): la liquidazione le recupera lo stesso.
     await seedMatch({ sport: SPORT, team1: [a.uid], team2: [b.uid], winnerId: 'Team1' })
-    await awaitFlush()
     const betId = await seedPendingBet(bettor, { team1: [a.uid], team2: [b.uid], predictedWinner: 'Team1' })
 
-    const first = await callFunction<{ settled: number; skipped: number }>('settleBets', {}, bettor.idToken)
+    const first = await callFunction<SettleResult>('settleBets', {}, bettor.idToken)
     expect(first.ok, first.message).toBe(true)
     expect(first.result!.settled).toBe(1)
     expect(first.result!.skipped).toBe(0)
@@ -239,7 +245,7 @@ describe('backfill settleBets', () => {
     expect(lireDopo).toBe(bettor.lire + 200)
 
     // Seconda passata: nulla da liquidare, né lire né banco si toccano
-    const second = await callFunction<{ settled: number; skipped: number }>('settleBets', {}, bettor.idToken)
+    const second = await callFunction<SettleResult>('settleBets', {}, bettor.idToken)
     expect(second.ok).toBe(true)
     expect(second.result!.settled).toBe(0)
     expect((await getDoc<{ lire: number }>(`players/${bettor.uid}`))!.lire).toBe(lireDopo)
@@ -266,9 +272,6 @@ describe('backfill settleBets', () => {
       winnerId: 'Team2',
       date: new Date(Date.now() - 86_400_000),
     })
-    // Flush: i trigger delle due partite devono completare prima che la
-    // scommessa esista, altrimenti una di loro la liquiderebbe subito.
-    await awaitFlush()
     const betId = await seedPendingBet(bettor, { team1: [a.uid], team2: [b.uid], predictedWinner: 'Team1' })
 
     const res = await callFunction<{ settled: number }>('settleBets', {}, bettor.idToken)
@@ -284,7 +287,7 @@ describe('backfill settleBets', () => {
     const b = await createTestUser()
     const betId = await seedPendingBet(bettor, { team1: [a.uid], team2: [b.uid], predictedWinner: 'Team1' })
 
-    const res = await callFunction<{ settled: number; skipped: number }>('settleBets', {}, bettor.idToken)
+    const res = await callFunction<SettleResult>('settleBets', {}, bettor.idToken)
     expect(res.ok).toBe(true)
     expect(res.result!.settled).toBe(0)
     expect(res.result!.skipped).toBe(1)
@@ -308,7 +311,8 @@ describe('banco/stats — formula MediaGuadagno mobile', () => {
     const betId = await seedPendingBet(bettor, { team1: [a.uid], team2: [b.uid], predictedWinner: 'Team2' })
 
     await seedMatch({ sport: SPORT, team1: [a.uid], team2: [b.uid], winnerId: 'Team1' })
-    await waitForStatus(betId, 'lost')
+    await settle(bettor)
+    expect(await betStatus(betId)).toBe('lost')
 
     const banco = await getDoc<BancoDoc>('banco/stats')
     expect(banco!.Guadagno).toBe(100)

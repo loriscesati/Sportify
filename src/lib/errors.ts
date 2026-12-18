@@ -1,49 +1,59 @@
 /**
- * Mappatura degli errori dei callable Firebase in messaggi italiani chiari.
+ * Mappatura degli errori delle Netlify Functions in messaggi italiani chiari.
  *
- * I callable di Sportify lanciano errori con `code` nel formato
- * `functions/<status>` (FirebaseError lato client) e, per i casi di
- * business, `message` già in italiano (input non valido, saldo
- * insufficiente, ...). Quei messaggi vengono mostrati così come sono;
- * i codici "di trasporto" (rete, timeout, autenticazione, funzione non
- * deployata) ricevono un messaggio italiano generico invece del testo
- * tecnico in inglese dell'SDK.
+ * `callFn` (`fn.ts`) rilancia gli errori del server come `FnError` con lo
+ * status HTTP e, per i casi di business, `message` già in italiano (input non
+ * valido, saldo insufficiente, ...): quei messaggi vengono mostrati così come
+ * sono; gli status "di trasporto" (rete, timeout, servizio non attivo)
+ * ricevono un messaggio italiano fisso invece del testo tecnico in inglese.
  */
 
 const GENERIC = 'Errore inatteso. Riprova più tardi.'
 
-export function callableErrorMessage(err: unknown): string {
-  const code =
-    typeof (err as { code?: unknown } | null | undefined)?.code === 'string'
-      ? (err as { code: string }).code
-      : ''
+/** Errore rilanciato dal client delle Netlify Functions (vedi `fn.ts`). */
+export class FnError extends Error {
+  readonly status: number
+  readonly code: string
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.name = 'FnError'
+    this.status = status
+    this.code = code
+  }
+}
+
+export function fnErrorMessage(err: unknown): string {
+  const status =
+    typeof (err as { status?: unknown } | null | undefined)?.status === 'number'
+      ? (err as { status: number }).status
+      : 0
   const message =
     typeof (err as { message?: unknown } | null | undefined)?.message === 'string'
       ? (err as { message: string }).message
       : ''
 
-  switch (code) {
-    // Errori di business dei nostri callable: messaggio italiano già pronto.
-    case 'functions/invalid-argument':
-    case 'functions/failed-precondition':
+  switch (status) {
+    // Errori di business delle nostre function: messaggio italiano già pronto.
+    case 400: // invalid-argument
+    case 412: // failed-precondition (es. saldo insufficiente)
       return message || 'Operazione non valida. Riprova.'
-    case 'functions/unauthenticated':
-      return 'Devi essere autenticato per effettuare questa operazione.'
-    case 'functions/permission-denied':
-      return 'Non hai i permessi per effettuare questa operazione.'
-    case 'functions/not-found':
+    case 401:
+      return 'Devi essere autenticato per effettuare questa Operazione.'
+    case 403:
+      return 'Non hai i permessi per effettuare questa Operazione.'
+    case 404:
       return 'Servizio non disponibile o non ancora attivo. Riprova più tardi.'
-    case 'functions/deadline-exceeded':
+    case 408:
       return 'Il server non ha risposto in tempo. Controlla la connessione e riprova.'
-    case 'functions/unavailable':
-      return 'Servizio temporaneamente non raggiungibile. Riprova più tardi.'
-    case 'functions/resource-exhausted':
+    case 429:
       return 'Troppe richieste in poco tempo. Attendi un momento e riprova.'
-    case 'functions/internal':
+    case 500:
       return 'Errore interno del server. Riprova più tardi.'
+    case 503:
+      return 'Servizio temporaneamente non raggiungibile. Riprova più tardi.'
     default:
-      // Errore non-Functions (SDK, rete non callable) o codice sconosciuto:
-      // il testo grezzo spesso è in inglese → messaggio generico.
+      // Errore di rete (fetch rifiutato) o status sconosciuto: il testo grezzo
+      // spesso è in inglese → messaggio generico.
       return GENERIC
   }
 }

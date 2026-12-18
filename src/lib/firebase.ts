@@ -1,7 +1,6 @@
 import { initializeApp } from 'firebase/app'
 import { connectAuthEmulator, getAuth } from 'firebase/auth'
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore'
-import { getFunctions } from 'firebase/functions'
 
 // Test di integrazione: con VITE_EMULATORS=true (set da
 // scripts/test-emulators.mjs / vitest.emulator.config.ts) il client SDK si
@@ -30,7 +29,6 @@ const app = initializeApp(firebaseConfig)
 
 export const auth = getAuth(app)
 export const db = getFirestore(app)
-export const functions = getFunctions(app)
 
 if (useEmulators) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
