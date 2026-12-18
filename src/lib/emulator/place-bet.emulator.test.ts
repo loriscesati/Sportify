@@ -26,6 +26,7 @@ interface PlaceBetResult {
 
 interface BetDoc {
   playerId: string
+  creator: string
   sport: string
   sportTitle: string
   team1: string[]
@@ -33,6 +34,7 @@ interface BetDoc {
   predictedWinner: string
   betAmount: number
   odds: number
+  betType: string
   potentialWin: number
   status: string
   date: string
@@ -187,7 +189,7 @@ describe('placeBet — validazione input', () => {
     const p2 = await createTestUser()
     const base = { sport: 'calcio', predictedWinner: 'Team1' as const, betAmount: 10 }
 
-    const cases: [unknown, unknown, string][] = [
+    const cases: [unknown, unknown, RegExp][] = [
       [[], [p2.uid], /Squadra 1/],
       [[p1.uid], [], /Squadra 2/],
       [[p1.uid, p1.uid], [p2.uid], /duplicati/],
