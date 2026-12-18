@@ -1,9 +1,17 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
 export default defineConfig({
+  test: {
+    // I test integration su emulator girano a parte (`npm run test:emulator`,
+    // config vitest.emulator.config.ts): servono auth/firestore/functions in
+    // esecuzione, quindi restano fuori dal `vitest run` normale.
+    // NB: i pattern sostituiscono i default di vitest → vanno ri-inclusi
+    // node_modules/dist (con **/ per matchare anche functions/node_modules).
+    exclude: ['**/node_modules/**', '**/dist/**', 'src/lib/emulator/**'],
+  },
   plugins: [
     react(),
     VitePWA({

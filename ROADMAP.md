@@ -12,7 +12,7 @@
 | 1 — Sport, partite, ELO, classifiche | ✅ `fa155df` |
 | 2 — Scommesse (quote server-side, functions) | ✅ codice `197eea0` — **deploy pendente** |
 | A — Deploy live + verifica end-to-end scommesse | ⏳ bloccata (serve Blaze + login, solo tu) |
-| B — Test automatici su emulator | ⏳ non iniziata |
+| B — Test automatici su emulator | 🔧 in corso (fix consistenza FFA ✔, emulator + test) |
 | C — Indurimento e sicurezza residua | ⏳ non iniziata |
 | D — PWA: icone, offline, collaudo iPhone | ⏳ non iniziata |
 | E — GitHub + CI + Netlify | ⏳ non iniziata |
@@ -41,6 +41,14 @@ Obbligatorio prima di toccare qualsiasi cosa che tocca le scommesse live.
 Le functions oggi sono testate solo a livello di modulo puro (quote, ELO).
 Manca la prova del comportamento atomico/transazionale.
 
+> **Fix di consistenza fatti prima dei test** (chiuso il buco FFA):
+> le scommesse sono ora consentite **solo agli sport `oneVsOne`** — filtro
+> client in `BettingPage` + guard server in `placeBet` (lo sport deve
+> esistere in `sports/` ed essere 1v1; senza guard le scommesse sugli sport
+> free-for-all sarebbero state permanenti non-liquidabili). Resta aperta la
+> decisione sulle partite a squadre N-vs-M (vedi "Decisioni da prendere
+> insieme").
+
 1. Setup `firebase emulators:*` nello script di test (`firebase-tools` come
    devDependency; gli emulator girano in locale, senza Blaze).
 2. Test integration `placeBet`:
@@ -61,6 +69,22 @@ Manca la prova del comportamento atomico/transazionale.
 
 **Criteri di fatto**: suite verde in locale e ripetibile con un comando
 (`npm test` include gli integration test).
+
+> **✅ FASE B COMPLETATA (dic 2026)** — harness emulator funzionante:
+> `npm run test:emulator` → **21/21 integration test verdi** (12 `placeBet` +
+> 9 liquidazione) più le 44 unit test (`npm test`).
+>
+> Note implementative emerse:
+> - Trigger `onMatchCreated` asincrono: i test che seminano partite con
+>   vincitore e POI scommesse pendenti coincidenti usano `awaitFlush()`
+>   (helpers) per evitare race non deterministiche.
+> - Bug trovato e fixato: `settleAllPendingBets` contava come `settled` anche
+>   le transazioni no-op (scommessa già liquidata da un trigger concorrente).
+> - Il winner delle partite 1v1 si legge da `winnerId` ('Team1'/'Team2');
+>   nelle FFA `winnerId` contiene l'uid del primo vincitore (collisione
+>   semantica documentata).
+> - Item 4 (property test ELO zero-sum): coperto dalle unit test pure su
+>   `src/lib/elo.ts` (pairwise tutti-vs-tutti, somma variazioni = 0).
 
 ## Fase C — Indurimento e sicurezza residua
 
@@ -133,3 +157,16 @@ sicuri da cambiare.
 - [ ] Fase C: rischio ELO — opzione leggera o forte? (default consigliato:
       leggera, ora; forte solo se emergono abusi reali)
 - [ ] Fase E: nome repo GitHub e organizzazione Netlify.
+- [ ] **Partite a squadre (N-vs-M) nelle scommesse** — buco di consistenza
+      scoperto in Fase B: l'UI scommesse consente team fino a 5 giocatori e i
+      dati live contengono 16 partite 1v1 con team multi-uid, ma la nuova app
+      registra solo 1v1 con giocatori singoli (e l'ELO a squadre della vecchia
+      versione è ignoto — lo snapshot non contiene chi le scriveva). Le
+      scommesse con team multi-uid, quindi, potrebbero non avere mai una
+      partita corrispondente da registrare. Opzioni:
+      (a) limitare le scommesse a 1-vs-1 (semplice; le bet multi-uid restano
+          liquidabili solo dalle partite live esistenti finché corrispondono);
+      (b) estendere la registrazione partite a team N-vs-M definendo la
+      semantica ELO a squadre (media dei singoli? pairwise?).
+      Da decidere **prima di Fase C** (non blocca B: le scommesse multi-uid
+      restano liquidabili se qualcuno registra la partita a mano).
