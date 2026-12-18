@@ -14,7 +14,7 @@
 | A — Deploy live + verifica end-to-end scommesse | 🔁 sostituita da C-deploy (vedi sotto) |
 | B — Test automatici su emulator | ✅ `50b311a` `d1ca12d` `b4ad92d` |
 | C — Indurimento e sicurezza residua | ✅ codice `b1c8f6b` (48 unit, 37/37 emulator); deploy rules dopo Fase N |
-| **N — Funzioni su Netlify (addio Blaze)** | ✅ codice + test verdi (48 unit, 37/37 emulator); deploy con E-ante |
+| **N — Funzioni su Netlify (addio Blaze)** | ✅ `dfc2b30` (48 unit, 37/37 emulator); deploy con E-ante |
 | D — PWA: icone, offline, collaudo iPhone | ⏳ non iniziata |
 | E-ante — Repo GitHub + sito Netlify + dominio Auth | ⏳ prima di N-deploy |
 
