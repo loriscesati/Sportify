@@ -12,10 +12,47 @@
 | 1 — Sport, partite, ELO, classifiche | ✅ `fa155df` |
 | 2 — Scommesse (quote server-side, functions) | ✅ codice `197eea0` — **deploy pendente** |
 | A — Deploy live + verifica end-to-end scommesse | ⏳ bloccata (serve Blaze + login, solo tu) |
-| B — Test automatici su emulator | 🔧 in corso (fix consistenza FFA ✔, emulator + test) |
+| B — Test automatici su emulator | ✅ `50b311a` `d1ca12d` `b4ad92d` — 21/21 emulator + 44/44 unit |
 | C — Indurimento e sicurezza residua | ⏳ non iniziata |
 | D — PWA: icone, offline, collaudo iPhone | ⏳ non iniziata |
 | E — GitHub + CI + Netlify | ⏳ non iniziata |
+
+---
+
+## Piano di esecuzione — regole di lavoro (gate espliciti)
+
+Principi non negoziabili, per costruire senza fretta:
+
+1. **Una fase alla volta.** Si passa alla fase successiva solo quando i
+   criteri di fatto della precedente sono verificati e committati.
+2. **Verde prima di ogni commit.** `npm test` (44 unit) sempre;
+   `npm run test:emulator` (21 integration) quando si tocca functions,
+   scommesse o liquidazione.
+3. **Niente fitur nel piatto della fase corrente.** Le idee nuove nascono
+   in Fase F (backlog), non a metà fase.
+4. **Decisione esplicita, mai assunzione.** Ogni bivio va posto con opzioni
+   e raccomandazione (sezione "Decisioni da prendere insieme").
+5. **Live una volta sola, e verificata.** Ogni cambiamento live (deploy,
+   rules, backfill) ha la sua checklist manuale e si esegue solo quando
+   tutto il resto è verde.
+6. **Tabella stato onesta.** Si aggiorna a ogni fase chiusa, con i commit
+   di riferimento.
+
+### Sequenza e responsabili
+
+| Passo | Cosa | Chi | Bloccato da |
+|---|---|---|---|
+| 1 | Decisione **D1**: partite N-vs-M (vedi in fondo) | insieme | — |
+| 2 | **Fase C** — indurimento: rules strette (repo), audit read-only, errori client | io | D1 |
+| 3 | **Fase A** — deploy unico (functions + rules), smoke live, backfill legacy | tu, con i miei comandi | Blaze + login; C consigliata prima |
+| 4 | **Fase D** — PWA: icone, offline, collaudo iPhone | io | nessuna (parzialmente in parallelo ad A) |
+| 5 | **Fase E** — GitHub, CI, Netlify, tag `v1.0.0` | insieme | A e D chiuse |
+| 6 | **Fase F** — backlog post-lancio, a priorità | insieme | lancio |
+
+Perché C prima di A: **un solo evento di deploy** con rules indurite e
+functions testate, e l'audit verifica l'integrità dei dati *prima* che
+qualcosa cambi sul live. A resta comunque slegata dal resto: se vuoi
+deployare subito si può — costo: un secondo deploy delle rules dopo C.
 
 ---
 
@@ -36,7 +73,7 @@ Obbligatorio prima di toccare qualsiasi cosa che tocca le scommesse live.
 
 **Criteri di fatto**: i 4 punti sopra verificati a mano sul live.
 
-## Fase B — Test automatici su emulator *(si può iniziare subito, in parallelo ad A)*
+## Fase B — Test automatici su emulator ✅ *(completata — nota in fondo alla sezione)*
 
 Le functions oggi sono testate solo a livello di modulo puro (quote, ELO).
 Manca la prova del comportamento atomico/transazionale.
@@ -121,8 +158,9 @@ nessun layout rotto a 375px.
 
 ## Fase E — Consegna: GitHub + CI + Netlify
 
-1. Repo GitHub (tu lo crei; niente commit di `inspect-live.mts` e affini —
-   sposto gli script di smoke in `scripts/`).
+1. Repo GitHub (tu lo crei; prima del primo push spostare
+   `inspect-live.mts` in `scripts/` o in `.gitignore` — è tool di
+   ispezione locale, non codice dell'app).
 2. GitHub Actions: lint/type/test/build a ogni push; deploy functions solo
    se verdi.
 3. Netlify: build da repo, redirect SPA, dominio aggiunto agli **authorized
@@ -144,13 +182,15 @@ scommesse funzionanti dal dominio Netlify su iPhone.
 ## Ordine consigliato
 
 ```
-A (tu, quando puoi)  ──┐
-                       ├──>  C  ──>  D  ──>  E  ──>  F
-B (io, subito)     ────┘
+D1 ──> C ──> A (tu) ──> D ──> E ──> v1.0.0 ──> F (backlog)
+                    (D in parallelo ad A se vuoi accelerare)
 ```
 
-B non dipende da A (gli emulator non richiedono Blaze) e rende C e D più
-sicuri da cambiare.
+- B è chiusa e non blocca nulla: gli emulator non richiedono Blaze e i
+  test rendono C e D sicuri da cambiare.
+- C prima di A = un solo evento di deploy e audit dei dati prima che il
+  live cambi. A resta slegata: se preferisci deployare subito, si può —
+  costo: un secondo deploy delle rules dopo C.
 
 ## Decisioni da prendere insieme
 
