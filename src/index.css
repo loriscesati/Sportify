@@ -716,6 +716,91 @@ select:focus {
   z-index: 50;
 }
 
+/* ── Desktop (Fase H) ─────────────────────────────────────────── */
+
+/* Layout più ampio e respirato sopra i tablet in landscape. Sotto
+   i 900px vale invariato il layout mobile (mobile-first). */
+@media (min-width: 900px) {
+  .page {
+    max-width: 680px;
+    padding: 24px;
+    gap: 16px;
+  }
+
+  .page h1 {
+    font-size: 1.75rem;
+  }
+
+  .card {
+    max-width: 480px;
+    padding: 28px 32px;
+  }
+
+  /* La nav resta in basso ma diventa una "dock" flottante centrata:
+     stesso componente e stessa pillola scorrevole (1/6 della dock),
+     solo stacco visivo. Nessuna collisione con il banner offline
+     (in alto) né con l'install prompt (sopra la dock). */
+  .bottom-nav {
+    width: min(680px, calc(100% - 32px));
+    margin-inline: auto;
+    bottom: 16px;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding-bottom: 0;
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+  }
+
+  .nav-pill {
+    top: 5px;
+    bottom: 5px;
+  }
+
+  .nav-item {
+    padding: 10px 0;
+    font-size: 0.72rem;
+  }
+
+  .nav-icon {
+    font-size: 1.25rem;
+  }
+
+  /* Shell e home: più aria sotto la dock. */
+  .app-shell {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+
+  .app-shell .home-page {
+    min-height: calc(100dvh - 96px - env(safe-area-inset-bottom));
+    padding-top: 64px;
+  }
+}
+
+/* Hover solo per puntatori precisi (mouse/trackpad): niente hover
+   "appiccicoso" dopo il tap sugli schermi touch. */
+@media (hover: hover) and (pointer: fine) {
+  .nav-item:hover:not(.active) {
+    color: var(--text);
+  }
+
+  .btn:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+
+  .btn.primary:hover:not(:disabled) {
+    background: var(--accent-strong);
+    border-color: var(--accent-strong);
+  }
+
+  .chip:hover {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  .chip.on:hover {
+    color: var(--on-accent);
+  }
+}
+
 /* Rispetto per chi riduce le animazioni: il wipe VT è già disattivato
    in JS, qui fermiamo transizioni/keyframes residue. */
 @media (prefers-reduced-motion: reduce) {

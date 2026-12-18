@@ -17,6 +17,7 @@
 | **N — Funzioni su Netlify (addio Blaze)** | ✅ `dfc2b30` (48 unit, 37/37 emulator); deploy con E-ante |
 | D — PWA: icone, offline, collaudo iPhone | ✅ `b71278e` (50 unit, 37/37 emulator); collaudo iPhone: tua azione |
 | G — Motion & polish UI (temi, pill, odometer, confetti) | ✅ `95bfaa3` (50 unit) |
+| H — UI desktop (dock nav, layout wide, hover) | ✅ (50 unit) |
 | E-ante — Repo GitHub + sito Netlify + dominio Auth | ⏳ prima di N-deploy |
 
 ---
@@ -329,6 +330,37 @@ visibili, nessun layout rotto a 375px, `npm test` verde.
 
 - 50/50 unit, build ok, lint invariato (solo warning pre-esistenti fuori
   scope). `firebase.ts` non toccato → suite emulator non rieseguita.
+
+## Fase H — UI desktop ✅ *(codice + test completati)*
+
+Chiusura dell'item rimandato all'inizio di Fase G ("mobile-first, desktop
+UI later"). Solo CSS (`index.css`), zero modifiche TSX, mobile-first
+invariato sotto i 900px:
+
+1. **Breakpoint 900px** (tablet landscape e oltre); sotto vale il layout
+   mobile attuale, pixel-per-pixel invariato.
+2. **Nav → dock flottante**: la bottom nav diventa una pillola centrata in
+   basso (max 680px, bordi arrotondati, ombra). Stesso componente e stessa
+   pillola scorrevole (larga 1/6 * della dock, l'allineamento resta
+   esatto); nessuna collisione con banner offline (in alto) né install
+   prompt (che resta sopra la dock).
+3. **Layout wide**: `.page` 480 → 680px con più respiro (padding 24px,
+   gap 16px), `.card` 380 → 480px, h1 a 1.75rem.
+4. **Hover state** (mancavano, ora ci sono) solo dentro
+   `@media (hover: hover) and (pointer: fine)` per evitare l'hover
+   "appiccicoso" touch: tab non attive → testo pieno, btn → bordo accento
+   (primary → accento forte), chip → bordo accento.
+5. `prefers-reduced-motion` e wipe del tema invariati (il blocco globale
+   resta l'ultimo del file).
+
+**Criteri di fatto**: a ≥900px dock centrata con pillola allineata alle
+tab, liste e form leggibili; a <900px identico a prima; `npm test` verde.
+
+### Verifica
+
+- 50/50 unit, build ok, lint invariato (solo warning pre-esistenti fuori
+  scope). Solo CSS → suite emulator non rieseguita. Collaudo visivo desktop:
+  tua azione (dock, hover, widen).
 
 ## Fase E — Consegna: GitHub + CI + Netlify
 
